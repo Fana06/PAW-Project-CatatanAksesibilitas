@@ -10,7 +10,7 @@
  * Modul ini tidak mencatat (log) isi pesan pengguna maupun kredensial apa pun.
  */
 
-const MAX_MESSAGE_LENGTH = 4000; // selaras dengan maxlength textarea di views/assistant.ejs
+const { MAX_MESSAGE_LENGTH } = require("../utils/chatConstants");
 
 const PESAN = {
   tipeTidakValid: "Pertanyaan harus berupa teks.",
@@ -331,7 +331,7 @@ function evaluatePesan(pesan) {
     return hasil(false, "input_tidak_valid", "kosong", "", PESAN.kosong);
   }
 
-  if (bersih.length > MAX_MESSAGE_LENGTH) {
+  if (Array.from(bersih).length > MAX_MESSAGE_LENGTH) {
     return hasil(false, "input_tidak_valid", "terlalu_panjang", "", PESAN.terlaluPanjang);
   }
 

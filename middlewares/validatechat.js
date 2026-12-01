@@ -1,4 +1,4 @@
-const MAX_MESSAGE_LENGTH = 500;
+const { MAX_MESSAGE_LENGTH } = require("../utils/chatConstants");
 
 function badRequest(res, message) {
   return res.status(400).json({ success: false, message });
@@ -8,7 +8,7 @@ function badRequest(res, message) {
  * Validasi body POST /api/chat.
  * - message wajib bertipe string
  * - tidak boleh kosong (setelah trim)
- * - maksimal 500 karakter (dihitung per karakter, bukan per code unit UTF-16)
+ * - maksimal 4.000 karakter (dihitung per code point, bukan per code unit UTF-16)
  *
  * Isi pesan tidak dicatat di sini. Pemeriksaan keamanan lanjutan
  * (prompt injection, topik) dilakukan di chatController lewat chatGuardrail.

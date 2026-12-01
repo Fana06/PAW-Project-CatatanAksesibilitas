@@ -6,7 +6,12 @@
   "scripts": {
     "start": "node app.js",
     "dev": "node --watch app.js",
-    "seed": "node seeders/seed.js"
+    "seed": "node seeders/seed.js",
+    "test": "npm run test:run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@google/genai": "^3.4.0",
@@ -15,5 +20,10 @@
     "express": "^4.21.2",
     "pg": "^8.16.0",
     "sequelize": "^6.37.7"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "supertest": "^7.1.1",
+    "vitest": "^5.1.2"
   }
 }
