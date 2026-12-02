@@ -24,13 +24,24 @@ Catatan untuk Week11: Tugas Week11 dijelaskan pad folder "Tugas"
 3. Salin `.env.example` menjadi `.env`.
 4. Isi konfigurasi PostgreSQL.
 5. Isi GEMINI_API_KEY pada `.env` lokal.
-6. Jangan commit file `.env`.
+6. Isi `SESSION_SECRET` dengan nilai acak minimal 32 karakter.
+7. Isi `ADMIN_USERNAME` dan `ADMIN_PASSWORD_HASH` untuk akun admin.
+8. Jangan commit file `.env`.
+
+Buat hash password admin menggunakan prompt lokal berikut. Masukkan password saat
+diminta, lalu salin hash yang tercetak ke `ADMIN_PASSWORD_HASH` di `.env`:
+
+```sh
+node -e "const readline=require('node:readline');const bcrypt=require('bcryptjs');const rl=readline.createInterface({input:process.stdin,output:process.stdout});rl.question('Admin password: ',async password=>{console.log(await bcrypt.hash(password,12));rl.close();});"
+```
+
+Jangan membagikan hash maupun password admin. Session disimpan sementara di
+memory proses (bukan database); sesi hilang ketika server dimulai ulang.
 
 ## Instalasi
 
 ```bash
 npm install
-npm install @google/genai
 ```
 
 Jalankan aplikasi:
@@ -50,8 +61,9 @@ http://localhost:3000
 | / | Beranda |
 | /ulasan | Ulasan jurnal |
 | /produk | Pengelolaan produk |
-| /produk/tambah | Tambah produk |
-| /produk/:id/edit | Edit produk |
+| /admin/login | Login admin |
+| /produk/tambah | Tambah produk (admin) |
+| /produk/:id/edit | Edit produk (admin) |
 | /assistant | AI Accessibility Assistant |
 
 ## REST API
@@ -65,6 +77,10 @@ http://localhost:3000
 | PUT | /api/produk/:id | Ubah produk |
 | DELETE | /api/produk/:id | Hapus produk |
 | POST | /api/chat | Chat AI Gemini |
+
+Endpoint baca produk tetap publik. Operasi tambah, ubah, dan hapus produk
+membutuhkan sesi admin serta token CSRF. API Key Gemini, secret sesi, dan
+kredensial admin harus berasal dari environment; test menggunakan nilai dummy.
 
 ## Format API Chat
 
