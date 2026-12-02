@@ -1,4 +1,4 @@
-const { validateProduk } = require("../../../utils/validateProduk");
+const { MAX_HARGA, validateProduk } = require("../../../utils/validateProduk");
 const { validProdukPayload, invalidProdukPayload } = require("../../fixtures/produk");
 
 describe("Unit Test - validateProduk", () => {
@@ -31,7 +31,7 @@ describe("Unit Test - validateProduk", () => {
 
     expect(errors.nama).toBe("Nama produk wajib diisi.");
     expect(errors.kategori).toBe("Kategori wajib diisi.");
-    expect(errors.harga).toBe("Harga harus berupa angka nol atau lebih.");
+    expect(errors.harga).toBe(`Harga harus berupa angka nol hingga ${MAX_HARGA} dengan maksimal 2 angka desimal.`);
     expect(errors.deskripsi).toBe("Deskripsi wajib diisi.");
   });
 
@@ -45,6 +45,6 @@ describe("Unit Test - validateProduk", () => {
 
     expect(errors.nama).toBe("Nama maksimal 120 karakter.");
     expect(errors.kategori).toBe("Kategori maksimal 80 karakter.");
-    expect(errors.harga).toBe("Harga harus berupa angka nol atau lebih.");
+    expect(errors.harga).toBe(`Harga harus berupa angka nol hingga ${MAX_HARGA} dengan maksimal 2 angka desimal.`);
   });
 });
