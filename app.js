@@ -4,16 +4,39 @@ const express = require("express");
 const path = require("path");
 const config = require("./config");
 const logger = require("./middlewares/logger");
+const helmet = require("helmet");
+const { createSessionMiddleware } = require("./middlewares/session");
+const { exposeSecurityLocals } = require("./middlewares/csrf");
 const routes = require("./routes");
 const { sequelize } = require("./models");
 
 const app = express();
 
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+        imgSrc: ["'self'", "data:"],
+        objectSrc: ["'none'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"]
+      }
+    }
+  })
+);
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(createSessionMiddleware());
+app.use(exposeSecurityLocals);
 app.use(express.static(path.join(__dirname, "public")));
 app.use(logger);
 app.use(routes);

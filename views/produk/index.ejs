@@ -10,7 +10,11 @@
         <h1>Kelola Produk</h1>
         <p>Data materi dan alat bantu aksesibilitas yang tersimpan di PostgreSQL.</p>
       </div>
-      <a class="btn btn-primary-custom" href="/produk/tambah">+ Tambah Produk</a>
+      <% if (isAdmin) { %>
+        <a class="btn btn-primary-custom" href="/produk/tambah">+ Tambah Produk</a>
+      <% } else { %>
+        <a class="btn btn-outline-custom" href="/admin/login">Login admin untuk mengelola produk</a>
+      <% } %>
     </div>
 
     <% if (pesan) { %>

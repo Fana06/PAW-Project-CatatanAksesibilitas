@@ -7,6 +7,7 @@ const Produk = require("../../models/produkModel.js");
 const chatContextService = require("../../services/chatContextService.js");
 const geminiService = require("../../services/geminiService.js");
 const app = require("../../app.js");
+const { getCsrfToken, loginAsAdmin } = require("../helpers/auth.js");
 let mocks;
 
 const validProduct = {
@@ -37,7 +38,7 @@ describe("HTTP API integration via Express app", () => {
 
   it("keeps the home, journal, product, assistant, and logger routes operational", async () => {
     const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
-    for (const path of ["/", "/ulasan", "/produk", "/produk/tambah", "/produk/1/edit", "/assistant"]) {
+    for (const path of ["/", "/ulasan", "/produk", "/assistant"]) {
       await request(app).get(path).expect(200).expect("Content-Type", /html/);
     }
 
@@ -46,6 +47,10 @@ describe("HTTP API integration via Express app", () => {
 
     const assistant = await request(app).get("/assistant").expect(200);
     expect(assistant.text).toContain('maxlength="4000"');
+
+    const admin = await loginAsAdmin(request.agent(app));
+    await admin.get("/produk/tambah").expect(200);
+    await admin.get("/produk/1/edit").expect(200);
   });
 
   it("GET /api/status returns status metadata as JSON", async () => {
@@ -92,8 +97,11 @@ describe("HTTP API integration via Express app", () => {
   });
 
   it("POST /api/produk creates valid data and rejects invalid data", async () => {
+    const admin = await loginAsAdmin(request.agent(app));
+    const csrfToken = await getCsrfToken(admin, "/produk");
     mocks.create.mockResolvedValueOnce(storedProduct(11));
-    const success = await request(app).post("/api/produk").send(validProduct).expect(201);
+    const success = await admin.post("/api/produk").set("X-CSRF-Token", csrfToken)
+      .send(validProduct).expect(201);
     expect(success.body).toEqual({
       sukses: true,
       pesan: "Produk berhasil ditambahkan.",
@@ -101,7 +109,8 @@ describe("HTTP API integration via Express app", () => {
     });
     expect(mocks.create).toHaveBeenCalledWith(validProduct);
 
-    const invalid = await request(app).post("/api/produk").send({ nama: "" }).expect(400);
+    const invalid = await admin.post("/api/produk").set("X-CSRF-Token", csrfToken)
+      .send({ nama: "" }).expect(400);
     expect(invalid.body).toMatchObject({
       sukses: false,
       pesan: "Data produk belum lengkap atau tidak valid.",
@@ -116,12 +125,15 @@ describe("HTTP API integration via Express app", () => {
   });
 
   it("PUT /api/produk/:id updates a product and reports invalid or missing resources", async () => {
+    const admin = await loginAsAdmin(request.agent(app));
+    const csrfToken = await getCsrfToken(admin, "/produk");
     const product = {
       ...storedProduct(12),
       update: vi.fn().mockImplementation(async (data) => Object.assign(product, data))
     };
     mocks.findByPk.mockResolvedValueOnce(product);
-    const success = await request(app).put("/api/produk/12").send(validProduct).expect(200);
+    const success = await admin.put("/api/produk/12").set("X-CSRF-Token", csrfToken)
+      .send(validProduct).expect(200);
     expect(success.body).toMatchObject({
       sukses: true,
       pesan: "Produk berhasil diperbarui.",
@@ -129,18 +141,22 @@ describe("HTTP API integration via Express app", () => {
     });
     expect(product.update).toHaveBeenCalledWith(validProduct);
 
-    const invalidId = await request(app).put("/api/produk/0").send(validProduct).expect(400);
+    const invalidId = await admin.put("/api/produk/0").set("X-CSRF-Token", csrfToken)
+      .send(validProduct).expect(400);
     expect(invalidId.body.sukses).toBe(false);
 
     mocks.findByPk.mockResolvedValueOnce(null);
-    const missing = await request(app).put("/api/produk/13").send(validProduct).expect(404);
+    const missing = await admin.put("/api/produk/13").set("X-CSRF-Token", csrfToken)
+      .send(validProduct).expect(404);
     expect(missing.body).toEqual({ sukses: false, pesan: "Produk tidak ditemukan." });
   });
 
   it("DELETE /api/produk/:id deletes a product and reports invalid or missing resources", async () => {
+    const admin = await loginAsAdmin(request.agent(app));
+    const csrfToken = await getCsrfToken(admin, "/produk");
     const product = { destroy: vi.fn().mockResolvedValue(undefined) };
     mocks.findByPk.mockResolvedValueOnce(product);
-    const success = await request(app).delete("/api/produk/21").expect(200);
+    const success = await admin.delete("/api/produk/21").set("X-CSRF-Token", csrfToken).expect(200);
     expect(success.body).toEqual({
       sukses: true,
       pesan: "Produk berhasil dihapus.",
@@ -148,16 +164,18 @@ describe("HTTP API integration via Express app", () => {
     });
     expect(product.destroy).toHaveBeenCalledOnce();
 
-    const invalidId = await request(app).delete("/api/produk/nope").expect(400);
+    const invalidId = await admin.delete("/api/produk/nope").set("X-CSRF-Token", csrfToken).expect(400);
     expect(invalidId.body.sukses).toBe(false);
 
     mocks.findByPk.mockResolvedValueOnce(null);
-    const missing = await request(app).delete("/api/produk/22").expect(404);
+    const missing = await admin.delete("/api/produk/22").set("X-CSRF-Token", csrfToken).expect(404);
     expect(missing.body).toEqual({ sukses: false, pesan: "Produk tidak ditemukan." });
   });
 
   it("POST /api/chat uses the mocked context and Gemini service for a successful response", async () => {
-    const response = await request(app).post("/api/chat")
+    const user = request.agent(app);
+    const csrfToken = await getCsrfToken(user, "/assistant");
+    const response = await user.post("/api/chat").set("X-CSRF-Token", csrfToken)
       .send({ message: "Apa itu aksesibilitas?" })
       .expect(200);
 
@@ -173,22 +191,27 @@ describe("HTTP API integration via Express app", () => {
   });
 
   it("POST /api/chat enforces empty, non-string, and shared 4,000-character limits", async () => {
-    const empty = await request(app).post("/api/chat").send({ message: "  " }).expect(400);
+    const user = request.agent(app);
+    const csrfToken = await getCsrfToken(user, "/assistant");
+    const empty = await user.post("/api/chat").set("X-CSRF-Token", csrfToken)
+      .send({ message: "  " }).expect(400);
     expect(empty.body).toEqual({ success: false, message: "Pertanyaan tidak boleh kosong." });
 
-    const wrongType = await request(app).post("/api/chat").send({ message: 9 }).expect(400);
+    const wrongType = await user.post("/api/chat").set("X-CSRF-Token", csrfToken)
+      .send({ message: 9 }).expect(400);
     expect(wrongType.body).toEqual({ success: false, message: "Pertanyaan harus berupa teks." });
 
     const acceptedMessage = `${"x".repeat(4000 - " aksesibilitas".length)} aksesibilitas`;
     expect(acceptedMessage).toHaveLength(4000);
-    const withinLimit = await request(app).post("/api/chat").send({ message: acceptedMessage }).expect(200);
+    const withinLimit = await user.post("/api/chat").set("X-CSRF-Token", csrfToken)
+      .send({ message: acceptedMessage }).expect(200);
     expect(withinLimit.body.success).toBe(true);
     expect(mocks.generateReply).toHaveBeenLastCalledWith({
       message: acceptedMessage,
       systemInstruction: "Aturan sistem pengujian."
     });
 
-    const overLimit = await request(app).post("/api/chat")
+    const overLimit = await user.post("/api/chat").set("X-CSRF-Token", csrfToken)
       .send({ message: `${acceptedMessage}x` }).expect(400);
     expect(overLimit.body).toEqual({
       success: false,
@@ -197,11 +220,13 @@ describe("HTTP API integration via Express app", () => {
   });
 
   it("POST /api/chat returns safe provider failure responses", async () => {
+    const user = request.agent(app);
+    const csrfToken = await getCsrfToken(user, "/assistant");
     mocks.generateReply.mockRejectedValueOnce(Object.assign(new Error("provider details"), {
       statusCode: 503,
       publicMessage: "Layanan Gemini sedang bermasalah."
     }));
-    const response = await request(app).post("/api/chat")
+    const response = await user.post("/api/chat").set("X-CSRF-Token", csrfToken)
       .send({ message: "Apa itu WCAG?" }).expect(503);
 
     expect(response.body).toEqual({

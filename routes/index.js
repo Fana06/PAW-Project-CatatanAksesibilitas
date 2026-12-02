@@ -1,6 +1,7 @@
 const express = require("express");
 const web = require("./web");
 const api = require("./api");
+const admin = require("./admin");
 const router = express.Router();
 
 let chat = null;
@@ -18,6 +19,7 @@ try {
 }
 
 router.use("/", web);
+router.use("/admin", admin);
 router.use("/api", api);
 
 if (chat) {

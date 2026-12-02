@@ -2,6 +2,7 @@ const request = require("supertest");
 const app = require("../../app");
 const Produk = require("../../models/produkModel");
 const { mockProdukList, validProdukPayload, invalidProdukPayload } = require("../fixtures/produk");
+const { getCsrfToken, loginAsAdmin } = require("../helpers/auth");
 
 describe("Integration Test - CRUD Endpoint /api/produk", () => {
   afterEach(() => {
@@ -32,6 +33,8 @@ describe("Integration Test - CRUD Endpoint /api/produk", () => {
   });
 
   it("POST /api/produk menambahkan produk valid (201) dan menolak payload invalid (400)", async () => {
+    const admin = await loginAsAdmin(request.agent(app));
+    const csrfToken = await getCsrfToken(admin, "/produk");
     const created = {
       id: 3,
       nama: "Checklist Screen Reader",
@@ -41,18 +44,20 @@ describe("Integration Test - CRUD Endpoint /api/produk", () => {
     };
     vi.spyOn(Produk, "create").mockResolvedValue(created);
 
-    const resOk = await request(app).post("/api/produk").send(validProdukPayload);
+    const resOk = await admin.post("/api/produk").set("X-CSRF-Token", csrfToken).send(validProdukPayload);
     expect(resOk.status).toBe(201);
     expect(resOk.body.sukses).toBe(true);
     expect(resOk.body.data).toEqual(created);
 
-    const resBad = await request(app).post("/api/produk").send(invalidProdukPayload);
+    const resBad = await admin.post("/api/produk").set("X-CSRF-Token", csrfToken).send(invalidProdukPayload);
     expect(resBad.status).toBe(400);
     expect(resBad.body.sukses).toBe(false);
     expect(resBad.body.errors).toHaveProperty("nama");
   });
 
   it("PUT /api/produk/:id memperbarui produk (200) dan menolak jika tidak ditemukan (404)", async () => {
+    const admin = await loginAsAdmin(request.agent(app));
+    const csrfToken = await getCsrfToken(admin, "/produk");
     const mockRow = {
       ...mockProdukList[0],
       update: vi.fn().mockImplementation(function (newData) {
@@ -62,21 +67,23 @@ describe("Integration Test - CRUD Endpoint /api/produk", () => {
     };
     vi.spyOn(Produk, "findByPk").mockResolvedValueOnce(mockRow);
 
-    const resOk = await request(app).put("/api/produk/1").send(validProdukPayload);
+    const resOk = await admin.put("/api/produk/1").set("X-CSRF-Token", csrfToken).send(validProdukPayload);
     expect(resOk.status).toBe(200);
     expect(resOk.body.sukses).toBe(true);
     expect(resOk.body.data.nama).toBe("Checklist Screen Reader");
 
     vi.spyOn(Produk, "findByPk").mockResolvedValueOnce(null);
-    const res404 = await request(app).put("/api/produk/999").send(validProdukPayload);
+    const res404 = await admin.put("/api/produk/999").set("X-CSRF-Token", csrfToken).send(validProdukPayload);
     expect(res404.status).toBe(404);
   });
 
   it("DELETE /api/produk/:id menghapus produk (200) dan mengembalikan 404 jika tidak ditemukan", async () => {
+    const admin = await loginAsAdmin(request.agent(app));
+    const csrfToken = await getCsrfToken(admin, "/produk");
     const mockRow = { id: 1, destroy: vi.fn().mockResolvedValue(true) };
     vi.spyOn(Produk, "findByPk").mockResolvedValueOnce(mockRow);
 
-    const resOk = await request(app).delete("/api/produk/1");
+    const resOk = await admin.delete("/api/produk/1").set("X-CSRF-Token", csrfToken);
     expect(resOk.status).toBe(200);
     expect(resOk.body).toEqual({
       sukses: true,
@@ -85,7 +92,7 @@ describe("Integration Test - CRUD Endpoint /api/produk", () => {
     });
 
     vi.spyOn(Produk, "findByPk").mockResolvedValueOnce(null);
-    const res404 = await request(app).delete("/api/produk/999");
+    const res404 = await admin.delete("/api/produk/999").set("X-CSRF-Token", csrfToken);
     expect(res404.status).toBe(404);
   });
 });

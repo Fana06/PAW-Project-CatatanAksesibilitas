@@ -1,12 +1,14 @@
 const express = require("express");
 const controller = require("../controllers/apiController");
+const requireAdmin = require("../middlewares/requireAdmin");
+const { csrfProtection } = require("../middlewares/csrf");
 const router = express.Router();
 
 router.get("/status", controller.status);
 router.get("/produk", controller.produk);
 router.get("/produk/:id", controller.detailProduk);
-router.post("/produk", controller.tambahProduk);
-router.put("/produk/:id", controller.ubahProduk);
-router.delete("/produk/:id", controller.hapusProduk);
+router.post("/produk", requireAdmin, csrfProtection, controller.tambahProduk);
+router.put("/produk/:id", requireAdmin, csrfProtection, controller.ubahProduk);
+router.delete("/produk/:id", requireAdmin, csrfProtection, controller.hapusProduk);
 
 module.exports = router;

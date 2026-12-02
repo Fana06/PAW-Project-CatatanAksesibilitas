@@ -1,0 +1,37 @@
+<%- include("../partials/head", {
+  judul: judul,
+  extraCss: "/css/admin.css"
+}) %>
+<body>
+<%- include("../partials/header", { activePage: activePage }) %>
+
+<main class="section" id="konten">
+  <div class="container admin-login-container">
+    <section class="content-card admin-login-card" aria-labelledby="admin-login-title">
+      <p class="eyebrow">Area administrasi</p>
+      <h1 id="admin-login-title">Login Admin</h1>
+
+      <% if (loggedOut) { %>
+        <p class="notice-success" role="status">Anda telah logout.</p>
+      <% } %>
+      <% if (error) { %>
+        <p class="notice-error" role="alert"><%= error %></p>
+      <% } %>
+
+      <form method="post" action="/admin/login">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="form-field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" autocomplete="username" required>
+        </div>
+        <div class="form-field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="btn btn-primary-custom" type="submit">Login</button>
+      </form>
+    </section>
+  </div>
+</main>
+
+<%- include("../partials/footer", { anggota: anggota }) %>

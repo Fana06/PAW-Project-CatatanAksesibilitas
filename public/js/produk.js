@@ -24,25 +24,30 @@ function createProdukCard(produk) {
   price.className = "product-price";
   price.textContent = formatRupiah(produk.harga);
 
-  const actions = document.createElement("div");
-  actions.className = "product-actions";
+  card.append(category, title, description, price);
+  if (document.querySelector('meta[name="admin-authenticated"]')?.content === "true") {
+    const actions = document.createElement("div");
+    actions.className = "product-actions";
 
-  const edit = document.createElement("a");
-  edit.className = "btn btn-outline-custom btn-small";
-  edit.href = `/produk/${produk.id}/edit`;
-  edit.textContent = "Edit";
+    const edit = document.createElement("a");
+    edit.className = "btn btn-outline-custom btn-small";
+    edit.href = `/produk/${produk.id}/edit`;
+    edit.textContent = "Edit";
 
-  const remove = document.createElement("button");
-  remove.className = "btn btn-danger-outline btn-small";
-  remove.type = "button";
-  remove.dataset.deleteId = produk.id;
-  remove.textContent = "Hapus";
+    const remove = document.createElement("button");
+    remove.className = "btn btn-danger-outline btn-small";
+    remove.type = "button";
+    remove.dataset.deleteId = produk.id;
+    remove.textContent = "Hapus";
 
-  actions.append(edit, remove);
-  card.append(category, title, description, price, actions);
+    actions.append(edit, remove);
+    card.append(actions);
+  }
   return card;
 }
 
+const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+const csrfHeaders = { "X-CSRF-Token": csrfToken };
 const productList = document.querySelector("#produk-list");
 const productStatus = document.querySelector("#produk-status");
 const productError = document.querySelector("#produk-error");
@@ -94,7 +99,10 @@ if (productList) {
     button.textContent = "Menghapus...";
 
     try {
-      const response = await fetch(`/api/produk/${id}`, { method: "DELETE" });
+      const response = await fetch(`/api/produk/${id}`, {
+        method: "DELETE",
+        headers: csrfHeaders
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.pesan || "Produk gagal dihapus.");
       await loadProduk();
@@ -160,7 +168,7 @@ if (productForm) {
     try {
       const response = await fetch(url, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders },
         body: JSON.stringify(payload)
       });
       const result = await response.json();

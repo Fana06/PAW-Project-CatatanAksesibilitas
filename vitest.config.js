@@ -11,10 +11,15 @@ module.exports = defineConfig({
     coverage: {
       provider: "v8",
       include: [
+        "controllers/adminController.js",
         "controllers/apiController.js",
         "controllers/chatController.js",
+        "middlewares/csrf.js",
         "middlewares/logger.js",
+        "middlewares/requireAdmin.js",
+        "middlewares/session.js",
         "middlewares/validatechat.js",
+        "routes/admin.js",
         "services/chatContextService.js",
         "services/chatGuardrail.js",
         "services/geminiService.js",
@@ -22,7 +27,8 @@ module.exports = defineConfig({
         "utils/format.js",
         "utils/validateProduk.js",
         "routes/api.js",
-        "routes/index.js"
+        "routes/index.js",
+        "routes/web.js"
       ],
       reporter: ["text", "html", "lcov"]
     }

@@ -12,6 +12,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Frontend hanya memanggil backend sendiri. API key dan pemanggilan
   // Gemini hanya ada di server (POST /api/chat).
   const CHAT_ENDPOINT = "/api/chat";
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
   const REQUEST_TIMEOUT_MS = 60000;
   const BUTTON_LABEL = sendButton.textContent.trim();
   const READY_TEXT = status.textContent.trim();
@@ -137,7 +138,8 @@ document.addEventListener("DOMContentLoaded", () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Accept": "application/json"
+          "Accept": "application/json",
+          "X-CSRF-Token": csrfToken
         },
         body: JSON.stringify({ message }),
         signal: controller.signal

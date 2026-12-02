@@ -9,6 +9,8 @@
   >
 
   <title><%= judul %></title>
+  <meta name="csrf-token" content="<%= csrfToken %>">
+  <meta name="admin-authenticated" content="<%= isAdmin ? 'true' : 'false' %>">
 
   <meta
     name="description"

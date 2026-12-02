@@ -77,6 +77,17 @@
           </a>
         </li>
 
+        <li class="admin-nav-item">
+          <% if (isAdmin) { %>
+            <form method="post" action="/admin/logout">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="nav-link-button">Logout Admin</button>
+            </form>
+          <% } else { %>
+            <a href="/admin/login">Login Admin</a>
+          <% } %>
+        </li>
+
       </ul>
     </nav>
 
