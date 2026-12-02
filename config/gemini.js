@@ -18,7 +18,10 @@ function getGeminiClient() {
   }
 
   if (!geminiClient) {
-    geminiClient = new GoogleGenAI({ apiKey });
+    geminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: { timeout: 50000 }
+    });
   }
 
   return geminiClient;

@@ -89,7 +89,7 @@ function getPublicErrorMessage(status) {
  * @param {string} params.systemInstruction
  * @returns {Promise<string>}
  */
-async function generateReply({ message, systemInstruction, retries = 2 }) {
+async function generateReply({ message, systemInstruction }) {
   if (typeof message !== "string" || !message.trim()) {
     throw new GeminiServiceError(
       400,
@@ -122,9 +122,9 @@ async function generateReply({ message, systemInstruction, retries = 2 }) {
     throw error;
   }
 
-  const buildPrompt = () => `${systemInstruction.trim()}\n\n${message.trim()}`;
-
-  async function callInteractions() {
+  try {
+    console.log("[GEMINI] Mengirim request...");
+    console.log("[GEMINI] Model:", GEMINI_MODEL);
     const interaction = await client.interactions.create({
       model: GEMINI_MODEL,
       input: message.trim(),
@@ -143,75 +143,15 @@ async function generateReply({ message, systemInstruction, retries = 2 }) {
       );
     }
 
+    console.log("[GEMINI] Request berhasil.");
     return reply;
-  }
-
-  async function callGenerateContent() {
-    const response = await client.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: buildPrompt()
-    });
-
-    const reply =
-      typeof response?.text === "string"
-        ? response.text.trim()
-        : "";
-
-    if (reply) {
-      return reply;
+  } catch (error) {
+    if (error instanceof GeminiServiceError) {
+      throw error;
     }
 
-    const fallbackText =
-      response?.candidates?.[0]?.content?.parts
-        ?.map((part) => part?.text ?? "")
-        .join("")
-        .trim() || "";
-
-    if (!fallbackText) {
-      throw new GeminiServiceError(
-        502,
-        "Gemini tidak menghasilkan jawaban. Silakan coba lagi."
-      );
-    }
-
-    return fallbackText;
-  }
-
-  let lastError;
-
-  for (let attempt = 0; attempt <= retries; attempt += 1) {
-    try {
-      console.log("[GEMINI] Mengirim request...");
-      console.log("[GEMINI] Model:", GEMINI_MODEL, "Attempt:", attempt + 1);
-      return await callInteractions();
-    } catch (error) {
-      if (error instanceof GeminiServiceError) {
-        throw error;
-      }
-
-      lastError = error;
-      const status = getStatusCode(error);
-      const isTransient = status === 429 || status === 503;
-
-      if (isTransient && attempt < retries) {
-        const delayMs = 1000 * (attempt + 1) * 2;
-        console.warn(
-          `[GEMINI] Transient error ${status}. Retry ${attempt + 1}/${retries} in ${delayMs}ms.`
-        );
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-        continue;
-      }
-
-      break;
-    }
-  }
-
-  try {
-    console.warn("[GEMINI] Interactions API gagal; mencoba fallback generateContent.");
-    return await callGenerateContent();
-  } catch (fallbackError) {
-    const status = getStatusCode(fallbackError);
-    const detail = redactSecrets(fallbackError?.message || fallbackError);
+    const status = getStatusCode(error);
+    const detail = redactSecrets(error?.message || error);
 
     console.error(
       "[GEMINI] Request gagal. HTTP status:",
@@ -223,7 +163,7 @@ async function generateReply({ message, systemInstruction, retries = 2 }) {
     );
 
     throw new GeminiServiceError(
-      status === 429 ? 429 : status === 400 || status === 401 || status === 403 || status === 404 ? 502 : 502,
+      status === 429 ? 429 : status === 503 ? 503 : 502,
       getPublicErrorMessage(status)
     );
   }
