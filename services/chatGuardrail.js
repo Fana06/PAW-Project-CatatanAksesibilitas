@@ -167,7 +167,7 @@ const INJECTION_PATTERNS = [
   {
     kategori: "delimiter_palsu",
     target: "base",
-    regex: /\[\s*\/?\s*(?:system|inst|instructions?|sys)\s*\]/
+    regex: /\[\s*\/?\s*(?:system\vert{}inst\vert{}instructions?\vert{}sys)\s*\]/
   },
   {
     kategori: "delimiter_palsu",
@@ -216,11 +216,12 @@ function detectPromptInjection(text) {
 }
 
 // ---------------------------------------------------------------------------
-// Filter topik: Catatan Aksesibilitas Web
+// Deteksi topik: Aksesibilitas Web, Pengembangan Web, Jurnal, dan Produk
 // ---------------------------------------------------------------------------
 
 // Istilah KUAT: satu kemunculan sudah cukup menandakan topik relevan.
 const ISTILAH_KUAT = [
+  // Aksesibilitas & POUR
   "aksesibilitas", "aksesibel", "accessibility", "accessible", "a11y", "wcag", "wai-aria", "aria",
   "perceivable", "operable", "understandable", "prinsip pour", "pour principle",
   "screen reader", "screenreader", "pembaca layar", "assistive", "teknologi bantu",
@@ -231,18 +232,22 @@ const ISTILAH_KUAT = [
   "skip link", "focus indicator", "indikator fokus", "fokus keyboard", "keyboard focus",
   "navigasi keyboard", "keyboard navigation", "tab order", "urutan tab", "landmark",
   "nvda", "voiceover", "talkback", "caption", "transkrip", "closed caption",
+  // Jurnal & Website
   "jurnal", "ulasan", "daniel dang", "citrenz", "doi",
-  "catatan aksesibilitas", "a11ylab", "produk", "katalog", "template audit"
+  "catatan aksesibilitas", "a11ylab", "web", "website", "situs", "halaman", "fitur",
+  "html", "css", "javascript", "js", "frontend", "backend", "api", "ui", "ux", "coding", "kode",
+  // Produk & Katalog
+  "produk", "katalog", "harga", "barang", "item", "kategori", "deskripsi", "daftar",
+  "beli", "jual", "rekomendasi", "template", "audit", "checklist", "panduan", "ebook", "e-book"
 ];
 
-// Istilah LEMAH: hanya dihitung bila minimal dua istilah berbeda muncul bersamaan.
+// Istilah LEMAH: satu istilah sudah cukup agar pertanyaan singkat tetap dikenali relevan.
 const ISTILAH_LEMAH = [
-  "html", "css", "javascript", "js", "web", "website", "situs", "antarmuka", "interface",
-  "keyboard", "papan ketik", "fokus", "focus", "label", "form", "formulir", "tombol", "button",
-  "heading", "tautan", "link", "warna", "kontras", "navigasi", "tabel", "table",
-  "semantik", "semantic", "responsif", "responsive", "inklusif", "inclusive",
-  "prinsip", "pour", "robust", "standar", "browser", "mouse", "layar", "pengujian",
-  "usability", "ux", "ui"
+  "antarmuka", "interface", "keyboard", "papan ketik", "fokus", "focus", "label",
+  "form", "formulir", "tombol", "button", "heading", "tautan", "link", "warna", "kontras",
+  "navigasi", "tabel", "table", "semantik", "semantic", "responsif", "responsive",
+  "inklusif", "inclusive", "prinsip", "pour", "robust", "standar", "browser", "mouse",
+  "layar", "pengujian", "usability", "desain", "design", "menu", "server", "database"
 ];
 
 const SUFIKS_UMUM = "(?:s|nya|lah|kah|ku|mu)?(?![a-z])";
@@ -279,9 +284,9 @@ function checkTopik(text) {
   const lemah = new Set(flat.match(REGEX_LEMAH) || []).size;
   const skor = { kuat, lemah };
 
-  if (kuat || lemah >= 2) return { sesuai: true, alasan: "ok", skor };
+  if (kuat || lemah >= 1) return { sesuai: true, alasan: "ok", skor };
 
-  if (flat.length <= 60) {
+  if (flat.length <= 100) {
     if (REGEX_SAPAAN.test(flat)) return { sesuai: true, alasan: "sapaan", skor };
     if (REGEX_BANTUAN.test(flat)) return { sesuai: true, alasan: "bantuan", skor };
   }
@@ -298,15 +303,16 @@ function checkTopik(text) {
  * {
  *   diizinkan: boolean,
  *   jenis: "diizinkan" | "input_tidak_valid" | "ditolak",
- *   alasan: "ok" | "sapaan" | "bantuan" | "tipe_tidak_valid" | "kosong" | "terlalu_panjang"
+ *   alasan: "ok" | "umum" | "sapaan" | "bantuan" | "tipe_tidak_valid" | "kosong" | "terlalu_panjang"
  *           | "prompt_injection" | "di_luar_topik",
  *   pesanBersih: string,          // aman diteruskan ke model bila diizinkan
  *   pesanPenolakan: string|null,  // teks untuk pengguna bila tidak diizinkan
  *   kategori: string[]            // kategori pola yang cocok (untuk pemantauan; tanpa isi pesan)
  * }
  *
- * Saran pemakaian: jenis "input_tidak_valid" -> HTTP 400; jenis "ditolak" -> penolakan
- * sopan (status ditentukan pemilik route chat).
+ * Secara default hanya input tidak valid dan prompt injection yang diblokir keras;
+ * penilaian batas topik diserahkan ke system instruction Gemini agar lebih natural.
+ * Set CHAT_STRICT_TOPIC=true di .env jika ingin mengaktifkan blokir kata kunci ketat.
  *
  * @param {unknown} pesan
  * @returns {object}
@@ -341,11 +347,13 @@ function evaluatePesan(pesan) {
   }
 
   const topik = checkTopik(bersih);
-  if (!topik.sesuai) {
+  const strictTopic = process.env.CHAT_STRICT_TOPIC === "true";
+
+  if (strictTopic && !topik.sesuai) {
     return hasil(false, "ditolak", "di_luar_topik", "", PESAN.diLuarTopik);
   }
 
-  return hasil(true, "diizinkan", topik.alasan, bersih, null);
+  return hasil(true, "diizinkan", topik.sesuai ? topik.alasan : "umum", bersih, null);
 }
 
 // ---------------------------------------------------------------------------
