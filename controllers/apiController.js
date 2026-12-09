@@ -11,6 +11,9 @@ exports.status = (req, res) => {
   res.status(200).json({
     status: "ok",
     aplikasi: config.appName,
+    apiTerpasang: true,
+    geminiTerpasang: Boolean((process.env.GEMINI_API_KEY || "").trim()),
+    modelAi: (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim(),
     uptimeDetik: Math.round(process.uptime()),
     waktuServer: new Date().toISOString()
   });
