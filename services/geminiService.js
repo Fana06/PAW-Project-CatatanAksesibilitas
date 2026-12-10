@@ -1,4 +1,3 @@
-
 const {
   getGeminiClient,
   GEMINI_MODEL
@@ -125,18 +124,24 @@ async function generateReply({ message, systemInstruction }) {
   try {
     console.log("[GEMINI] Mengirim request...");
     console.log("[GEMINI] Model:", GEMINI_MODEL);
-    const interaction = await client.interactions.create({
+
+    const response = await client.models.generateContent({
       model: GEMINI_MODEL,
-      input: message.trim(),
-      system_instruction: systemInstruction.trim()
+      contents: message.trim(),
+      config: {
+        systemInstruction: systemInstruction.trim(),
+        maxOutputTokens: 350,
+        temperature: 0.3
+      }
     });
 
     const reply =
-      typeof interaction?.output_text === "string"
-        ? interaction.output_text.trim()
+      typeof response?.text === "string"
+        ? response.text.trim()
         : "";
 
     if (!reply) {
+      console.error("[GEMINI] Response tidak memiliki output teks.");
       throw new GeminiServiceError(
         502,
         "Gemini tidak menghasilkan jawaban. Silakan coba lagi."

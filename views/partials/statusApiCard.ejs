@@ -1,0 +1,34 @@
+<section class="api-status-card" aria-labelledby="judul-status-api">
+  <div class="api-status-head">
+    <h2 id="judul-status-api">Status Integrasi API</h2>
+    <span id="api-badge" class="api-badge api-badge--loading" role="status" aria-live="polite">
+      <span class="api-dot" aria-hidden="true"></span>
+      <span id="api-badge-text">Memeriksa API...</span>
+    </span>
+  </div>
+
+  <p id="api-status-desc" class="api-status-desc">
+    Menghubungi endpoint <code>/api/status</code>...
+  </p>
+
+  <dl class="api-status-meta">
+    <div>
+      <dt>Server REST API</dt>
+      <dd id="meta-server">-</dd>
+    </div>
+    <div>
+      <dt>Gemini AI API</dt>
+      <dd id="meta-gemini">-</dd>
+    </div>
+    <div>
+      <dt>Waktu Cek</dt>
+      <dd id="meta-waktu">-</dd>
+    </div>
+  </dl>
+
+  <button type="button" id="btn-cek-api" class="api-refresh-btn">
+    Periksa Ulang Status
+  </button>
+</section>
+
+<script src="/js/statusApi.js" defer></script>

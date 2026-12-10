@@ -47,11 +47,11 @@
           <span class="nav-card-description">Lihat, tambah, ubah, dan hapus data melalui database.</span>
           <span class="nav-card-link">Buka halaman <span aria-hidden="true">→</span></span>
         </a>
-        <a class="navigation-card" href="/api/status" target="_blank" rel="noopener">
+        <a class="navigation-card" href="status-api">
           <span class="nav-number">03</span>
           <span class="nav-card-title">Status API</span>
-          <span class="nav-card-description">Lihat response JSON untuk memeriksa status server.</span>
-          <span class="nav-card-link">Lihat endpoint <span aria-hidden="true">→</span></span>
+          <span class="nav-card-description">Lihat indikator koneksi server dan integrasi Gemini AI.</span>
+          <span class="nav-card-link">Cek status <span aria-hidden="true">→</span></span>
         </a>
         <a class="navigation-card" href="/api/produk" target="_blank" rel="noopener">
           <span class="nav-number">04</span>
@@ -127,20 +127,24 @@
     </div>
   </section>
 
-  <section class="section section-dark">
+  <section class="section section-dark" id="status-api">
     <div class="container status-layout">
       <div>
         <p class="eyebrow eyebrow-light">Pemeriksaan backend</p>
         <h2>Status aplikasi</h2>
-        <p>Bagian ini mengambil status server dari endpoint <code>/api/status</code>.</p>
+        <p>Bagian ini memeriksa kesiapan REST API dan konfigurasi Gemini AI melalui endpoint <code>/api/status</code>.</p>
         <a class="btn btn-light-custom" href="/api/status" target="_blank" rel="noopener">Buka JSON status</a>
       </div>
-      <div class="status-panel">
-        <div class="status-panel-heading">
-          <strong>GET /api/status</strong>
-          <span class="status-indicator" id="status-label">Memeriksa...</span>
-        </div>
-        <pre id="status-output" aria-live="polite">Memuat response server...</pre>
+
+      <div class="status-panel-wrapper">
+        <%- include("partials/statusApiCard") %>
+
+        <details class="status-raw-toggle">
+          <summary>
+            Lihat detail JSON mentah (<span id="status-label">Memeriksa...</span>)
+          </summary>
+          <pre id="status-output" aria-live="polite">Memuat response server...</pre>
+        </details>
       </div>
     </div>
   </section>
@@ -183,4 +187,5 @@
 </main>
 
 <script src="/js/home.js" defer></script>
+<script src="/js/statusApi.js" defer></script>
 <%- include("partials/footer", { anggota: anggota }) %>
