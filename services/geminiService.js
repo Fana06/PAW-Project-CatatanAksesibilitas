@@ -125,6 +125,15 @@ async function generateReply({ message, systemInstruction }) {
     console.log("[GEMINI] Mengirim request...");
     console.log("[GEMINI] Model:", GEMINI_MODEL);
 
+    // Simulasi kuota habis (HTTP 429) khusus pengujian Error Handling Week 13.
+    if (process.env.GEMINI_SIMULATE_429 === "true") {
+      const quotaError = new Error("Resource has been exhausted (429 simulated).");
+      quotaError.status = 429;
+      throw quotaError;
+    }
+
+    const startedAt = Date.now();
+
     const response = await client.models.generateContent({
       model: GEMINI_MODEL,
       contents: message.trim(),
@@ -134,6 +143,14 @@ async function generateReply({ message, systemInstruction }) {
         temperature: 0.3
       }
     });
+
+    const latencyMs = Date.now() - startedAt;
+    const usage = response?.usageMetadata || {};
+
+    console.log(`[GEMINI] Latency: ${latencyMs} ms`);
+    console.log(
+      `[GEMINI] Token | input: ${usage.promptTokenCount ?? "N/A"}, output: ${usage.candidatesTokenCount ?? "N/A"}, total: ${usage.totalTokenCount ?? "N/A"}`
+    );
 
     const reply =
       typeof response?.text === "string"
