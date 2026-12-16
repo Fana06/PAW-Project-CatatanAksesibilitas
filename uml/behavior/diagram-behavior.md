@@ -1,51 +1,65 @@
 # Diagram Behavior — PAW Project: Catatan Aksesibilitas Web
 
-Diagram ini menggambarkan perilaku sistem pada proyek **Catatan Aksesibilitas Web** (`PAW-Project-CatatanAksesibilitas`), mencakup navigasi halaman EJS, CRUD `/api/produk`, fitur AI Accessibility Assistant (`POST /api/chat`) dengan *guardrail* dan *context service*, serta alur pengujian otomatis menggunakan Vitest dan Supertest.
+Diagram ini menggambarkan perilaku sistem pada proyek **Catatan Aksesibilitas Web** (`PAW-Project-CatatanAksesibilitas`), mencakup navigasi halaman EJS, pemantauan Status API, pengelolaan katalog produk (CRUD `/produk` dan `/api/produk`), fitur AI Accessibility Assistant (`POST /api/chat`) dengan *CSRF*, *guardrail*, dan *context service*, serta alur pengujian otomatis menggunakan Vitest dan Supertest.
 
 Semua diagram ditulis dengan Mermaid. Buka di GitHub, VS Code (ekstensi Markdown Preview Mermaid), atau https://mermaid.live.
 
 ## B1. Use case diagram
 
-Aktor dan fungsi utama yang tersedia pada aplikasi Catatan Aksesibilitas Web serta aktivitas pengujian.
+Aktor dan fungsi utama yang tersedia pada aplikasi Catatan Aksesibilitas Web serta aktivitas pengujian. Relasi `include` menandakan fungsi internal yang wajib dijalankan setiap kali use case utamanya dipanggil.
 
 ```mermaid
 flowchart LR
   U(["Pengguna / Pengunjung"])
+  A(["Admin"])
   M(["Mahasiswa / Penguji"])
   G(["Google Gemini API"])
+
   subgraph SYS["Sistem Catatan Aksesibilitas Web"]
     UC1(["Lihat beranda dan prinsip POUR"])
     UC2(["Baca ulasan jurnal aksesibilitas"])
-    UC3(["Kelola katalog produk (CRUD)"])
-    UC4(["Validasi input produk di server"])
-    UC5(["Tanya AI Accessibility Assistant"])
-    UC6(["Validasi chat dan filter guardrail"])
-    UC7(["Bangun konteks POUR, jurnal, dan produk"])
-    UC8(["Catat log request (logger middleware)"])
-    UC9(["Jalankan unit dan integration test (Vitest)"])
-    UC10(["Ukur code coverage (v8)"])
+    UC3(["Lihat katalog produk"])
+    UC4(["Kelola katalog produk (CRUD)"])
+    UC5(["Validasi input produk dan CSRF di server"])
+    UC6(["Tanya AI Accessibility Assistant"])
+    UC7(["Validasi CSRF, chat, dan filter guardrail"])
+    UC8(["Bangun konteks POUR, jurnal, dan produk"])
+    UC9(["Pantau status integrasi API"])
+    UC10(["Catat log request (logger middleware)"])
+    UC11(["Jalankan unit dan integration test (Vitest)"])
+    UC12(["Ukur code coverage (v8)"])
   end
+
   U --> UC1
   U --> UC2
   U --> UC3
-  U --> UC5
-  M --> UC9
-  M --> UC10
-  UC3 -. "include" .-> UC4
-  UC3 -. "include" .-> UC8
-  UC5 -. "include" .-> UC6
-  UC5 -. "include" .-> UC7
-  UC5 -. "include" .-> UC8
-  UC5 --> G
+  U --> UC6
+  U --> UC9
+
+  A --> UC3
+  A --> UC4
+  A --> UC9
+
+  M --> UC11
+  M --> UC12
+
+  UC4 -. "include" .-> UC5
+  UC4 -. "include" .-> UC10
+  UC6 -. "include" .-> UC7
+  UC6 -. "include" .-> UC8
+  UC6 -. "include" .-> UC10
+  UC6 --> G
 ```
 
 ## B2a. Activity diagram: POST /api/chat
 
-Alur pemrosesan pesan pada fitur AI Accessibility Assistant, mulai dari middleware `validateChat`, evaluasi `chatGuardrail`, penyusunan konteks (`chatContextService`), pemanggilan `geminiService`, hingga redaksi rahasia sebelum dikirim sebagai JSON.
+Alur pemrosesan pesan pada fitur AI Accessibility Assistant, mulai dari pemeriksaan CSRF, middleware `validateChat`, evaluasi `chatGuardrail`, penyusunan konteks (`chatContextService`), pemanggilan `geminiService` (termasuk pencatatan *latency* dan token), hingga redaksi rahasia sebelum dikirim sebagai JSON.
 
 ```mermaid
 flowchart TD
-  S((Mulai)) --> MW["Middleware validateChat: cek string, tidak kosong, maks 500 karakter"]
+  S((Mulai)) --> CSRF["Middleware CSRF: verifikasi token sesi"]
+  CSRF -- "Tidak valid" --> E403["403 JSON: Token CSRF tidak valid"]
+  CSRF -- "Valid" --> MW["Middleware validateChat: cek string, tidak kosong, maks 500 karakter"]
   MW -- "Tidak valid" --> E400A["400 JSON: success false, message error"]
   MW -- "Valid" --> GR["chatGuardrail.evaluatePesan(message)"]
   GR --> G1{"Hasil jenis evaluasi?"}
@@ -61,11 +75,13 @@ flowchart TD
   RES -- "GeminiServiceError (400/429/502/503)" --> ESVC["Kirim statusCode dan publicMessage aman"]
   RES -- "MODULE_NOT_FOUND" --> E503["503 JSON: layanan AI belum tersedia"]
   RES -- "Error lain" --> E500["Log teredaksi, kirim 500 pesan umum"]
-  RES -- "Berhasil" --> RED["redactSecrets(balasan) dan trim"]
+  RES -- "Berhasil" --> LOG["Catat latency (ms) dan usageMetadata token ke console"]
+  LOG --> RED["redactSecrets(balasan) dan trim"]
   RED --> EMPTY{"Balasan kosong?"}
   EMPTY -- "Ya" --> E502["502 JSON: balasan kosong"]
   EMPTY -- "Tidak" --> OK["200 JSON: success true, data.reply"]
-  E400A --> Z((Selesai))
+  E403 --> Z((Selesai))
+  E400A --> Z
   E400B --> Z
   R200A --> Z
   ESVC --> Z
@@ -77,7 +93,7 @@ flowchart TD
 
 ## B2b. Activity diagram: CRUD /api/produk (Tambah, Ubah, Detail, Hapus)
 
-Alur pemrosesan endpoint REST API produk pada `apiController.js` yang memisahkan pemeriksaan ID (`parseId`), validasi payload (`validateProduk`), dan operasi Sequelize ke PostgreSQL.
+Alur pemrosesan endpoint REST API produk pada `apiController.js` yang digunakan oleh **Pengunjung** (baca daftar/detail) dan **Admin** (tambah, ubah, hapus), dengan pemisahan pemeriksaan ID (`parseId`), validasi payload (`validateProduk`), dan operasi Sequelize ke PostgreSQL.
 
 ```mermaid
 flowchart TD
@@ -89,14 +105,14 @@ flowchart TD
   FIND --> FOUND{"Produk ditemukan?"}
   FOUND -- "Tidak" --> E404["404 JSON: Produk tidak ditemukan"]
   FOUND -- "Ya" --> OPID{"Metode HTTP?"}
-  OPID -- "GET" --> OKGET["200 JSON: sukses true, data"]
-  OPID -- "DELETE" --> DEL["produk.destroy() -> 200 JSON berhasil dihapus"]
-  OPID -- "PUT" --> VAL1{"validateProduk(req.body) valid?"}
+  OPID -- "GET (Pengunjung / Admin)" --> OKGET["200 JSON: sukses true, data"]
+  OPID -- "DELETE (Admin)" --> DEL["produk.destroy() -> 200 JSON berhasil dihapus"]
+  OPID -- "PUT (Admin)" --> VAL1{"validateProduk(req.body) valid?"}
   VAL1 -- "Tidak" --> E400V1["400 JSON: sukses false, errors"]
   VAL1 -- "Ya" --> UPD["produk.update(data) -> 200 JSON berhasil diperbarui"]
   NEEDID -- "Tidak (GET list / POST)" --> OPLIST{"Metode HTTP?"}
-  OPLIST -- "GET" --> LIST["Produk.findAll() -> 200 JSON array produk"]
-  OPLIST -- "POST" --> VAL2{"validateProduk(req.body) valid?"}
+  OPLIST -- "GET (Pengunjung / Admin)" --> LIST["Produk.findAll() -> 200 JSON array produk"]
+  OPLIST -- "POST (Admin)" --> VAL2{"validateProduk(req.body) valid?"}
   VAL2 -- "Tidak" --> E400V2["400 JSON: sukses false, errors"]
   VAL2 -- "Ya" --> CRT["Produk.create(data) -> 201 JSON produkBaru"]
   E400ID --> Z2((Selesai))
@@ -119,6 +135,7 @@ sequenceDiagram
   actor U as Pengguna
   participant B as Browser (views/assistant + assistant.js)
   participant L as middlewares/logger
+  participant CS as middlewares/csrf
   participant V as middlewares/validatechat
   participant C as controllers/chatController
   participant G as services/chatGuardrail
@@ -127,8 +144,9 @@ sequenceDiagram
   participant AI as services/geminiService (@google/genai)
 
   U->>B: Ketik pertanyaan aksesibilitas dan kirim
-  B->>L: POST /api/chat ({ message })
-  L->>V: next() (catat waktu mulai)
+  B->>L: POST /api/chat ({ message } + CSRF Token)
+  L->>CS: next() (catat waktu mulai)
+  CS->>V: Token CSRF valid -> next()
   V->>C: Validasi 1..500 karakter lolos -> next()
   C->>G: evaluatePesan(req.body.message)
   G-->>C: diizinkan: true, pesanBersih
@@ -139,6 +157,7 @@ sequenceDiagram
   G-->>K: teks produk tersanitasi
   K-->>C: systemInstruction (POUR + jurnal + produk)
   C->>AI: generateReply({ message, systemInstruction })
+  Note over AI: Panggil models.generateContent & log latency/token
   AI-->>C: teks balasan AI
   C->>G: redactSecrets(balasan)
   G-->>C: balasan aman tanpa rahasia
@@ -189,11 +208,13 @@ Perpindahan status antarmuka halaman `/assistant` saat pengguna berinteraksi den
 stateDiagram-v2
   [*] --> Idle
   Idle --> Mengirim: Kirim pertanyaan (POST /api/chat)
+  Mengirim --> SesiTidakValid: 403 (Token CSRF tidak valid / sesi kedaluwarsa)
   Mengirim --> InputTidakValid: 400 (kosong / bukan teks / >500 karakter)
   Mengirim --> PenolakanSopan: 200 (guardrail tolak off-topic / prompt injection)
   Mengirim --> MenampilkanBalasan: 200 (balasan AI berhasil & teredaksi)
   Mengirim --> BatasKuota: 429 (limit permintaan Gemini tercapai)
-  Mengirim --> GalatLayanan: 500 / 502 / 503 (server atau AI bermasalah)
+  Mengirim --> GalatLayanan: 500 / 502 / 503 (server, API key kosong, atau AI bermasalah)
+  SesiTidakValid --> Idle: Muat ulang halaman untuk token CSRF baru
   InputTidakValid --> Idle: Perbaiki input pesan
   PenolakanSopan --> Idle: Ajukan pertanyaan sesuai topik
   MenampilkanBalasan --> Idle: Kirim pertanyaan lanjutan
@@ -204,5 +225,6 @@ stateDiagram-v2
 ## Catatan
 
 - Nama file, fungsi, format JSON, dan kode status HTTP mengikuti kode aktual di repository `PAW-Project-CatatanAksesibilitas`.
+- Aktor **Admin** dimodelkan pada diagram untuk memisahkan peran konseptual pengelolaan katalog produk (CRUD) dan pemantauan status API dari **Pengguna / Pengunjung**. Pada implementasi saat ini, proteksi permintaan tulis masih berbasis *session* dan *CSRF* (belum menggunakan autentikasi login/RBAC khusus Admin).
 - Perbedaan kontrak JSON dipertahankan sesuai kode: endpoint `/api/produk` memakai `{ sukses, pesan, data, errors }`, sedangkan `/api/chat` memakai `{ success, data: { reply } }` atau `{ success: false, message }`.
 - Diagram B4 menggambarkan eksekusi test otomatis dengan `vi.spyOn` sehingga database `a11ylab_db` dan kuota RPD Gemini tetap aman selama pengujian.
