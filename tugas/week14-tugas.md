@@ -25,8 +25,8 @@ Bot dibuat melalui akun resmi `@BotFather` di Telegram dengan perintah `/newbot`
 - **Username Bot:** `@project_cabot`
 - **Chat ID Admin:** disimpan secara privat di environment lokal (`.env`).
 
-> Tambahkan tangkapan layar pembuatan bot pada `@BotFather` sebelum pengumpulan final:
-> - `tugas/images/week14/01-botfather.png` — bukti pembuatan bot `@project_cabot` di `@BotFather` (sensor token sebelum diunggah).
+> Bukti tangkapan layar BotFather dan perintah awal `/start` ke `@project_cabot`:
+> ![BotFather dan Start CA-Bot](./images/week14/01-botfather-dan-start.png)
 
 ---
 
@@ -83,9 +83,10 @@ Waktu: 2026-12-22T13:55:00.000Z
 
 **Ketahanan (Fail-safe):** Pengiriman notifikasi dibungkus `try/catch` dengan batas timeout 5 detik. Jika `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` belum diatur atau API Telegram gagal/offline, backend hanya mencatat peringatan teredaksi di log dan **proses bisnis web tetap berhasil (`201`/`200`)**.
 
-> Tambahkan tangkapan layar saat melakukan proses CRUD di web dan notifikasi yang masuk ke Telegram:
-> - `tugas/images/week14/02-web-crud-produk.png` — tambah/ubah/hapus produk melalui halaman `/produk`.
-> - `tugas/images/week14/03-telegram-notifikasi.png` — notifikasi otomatis yang diterima di chat Telegram admin.
+> Bukti halaman katalog produk terhubung ke PostgreSQL:
+> ![Halaman Kelola Produk](./images/week14/02-web-produk.png)
+>
+> Untuk melengkapi bukti sisi Telegram Desktop, Anda dapat menambahkan screenshot notifikasi (`./images/week14/03-telegram-notifikasi.png`) dan command Telegram (`./images/week14/04-telegram-commands.png`) bila diperlukan.
 
 ---
 
@@ -131,7 +132,13 @@ Hasil eksekusi `npm run test:coverage`:
 
 - **Total Test:** 28 file, **147 test lulus** (0 gagal).
 - **Coverage (All files di `vitest.config.js`):** Statements `84.79%`, Branches `75.13%`, Functions `89.25%`, Lines `87.60%` (`config/telegram.js` 100%, `services/produkService.js` 96.49% Stmts / 98.11% Lines).
-- **Uji Koneksi Live:** `getMe` ke `@project_cabot` (`CA-Bot`) berhasil terhubung; pengiriman awal `sendMessage` ke `TELEGRAM_CHAT_ID` memerlukan pengguna membuka `@project_cabot` dan menekan `/start` terlebih dahulu agar Telegram mengenali percakapan.
+- **Uji Koneksi & Fitur Live (22 Desember 2026):**
+  - `getMe` ke `@project_cabot` (`CA-Bot`) berhasil terhubung dan perintah `/start` melalui Telegram Desktop langsung dibalas oleh loop Long Polling lokal.
+  - Pengujian notifikasi otomatis pada aksi `tambah` dan `hapus` produk terhadap PostgreSQL (`a11ylab_db`) berhasil mengirim pesan ke `TELEGRAM_CHAT_ID` (`{ sent: true }`).
+  - Pengujian browser pada `http://localhost:3000/`, `/produk`, dan `/assistant` berjalan lancar (`GET /api/status` 200 dengan model `gemini-3.5-flash-lite`, 4 produk tampil dari PostgreSQL, dan `POST /api/chat` 200 dalam `2.395 ms`).
+
+> Bukti pengujian live AI Assistant setelah perbaikan timeout & model:
+> ![Pengujian Live AI Assistant](./images/week14/06-ai-assistant-live.png)
 
 ### Perbaikan Bug Terkait Selama Pengerjaan
 
