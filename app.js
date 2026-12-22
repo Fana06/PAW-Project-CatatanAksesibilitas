@@ -9,8 +9,12 @@ const { createSessionMiddleware } = require("./middlewares/session");
 const { exposeSecurityLocals } = require("./middlewares/csrf");
 const routes = require("./routes");
 const { sequelize } = require("./models");
+const telegramService = require("./services/telegramService");
 
 const app = express();
+if (process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
 
 app.use(
   helmet({
@@ -64,10 +68,18 @@ async function startServer() {
     await sequelize.sync();
     console.log("[DATABASE] Tabel berhasil diperiksa.");
 
-    app.listen(config.port, () => {
+    const server = app.listen(config.port, () => {
       console.log(`\n${config.appName} berjalan di http://localhost:${config.port}`);
       console.log("Endpoint: /api/status dan /api/produk\n");
+      telegramService.startPolling();
     });
+
+    const shutdown = () => {
+      telegramService.stopPolling();
+      server.close();
+    };
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
   } catch (error) {
     console.error("[DATABASE] Koneksi gagal:", error.message);
     process.exitCode = 1;

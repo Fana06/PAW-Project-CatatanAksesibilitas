@@ -22,6 +22,7 @@
 const Produk = require("../models/produkModel");
 const PrinsipModel = require("../models/prinsipModel");
 const { sanitizeUntrustedText } = require("./chatGuardrail");
+const { formatRupiah, toPlainProduk } = require("./produkService");
 
 const MAX_PRODUK = 50;
 const BATAS_PANJANG = { nama: 120, kategori: 80, deskripsi: 300 };
@@ -153,16 +154,12 @@ function getRingkasanJurnal() {
   return RINGKASAN_JURNAL;
 }
 
-function toPlain(row) {
-  return row && typeof row.get === "function" ? row.get({ plain: true }) : row;
-}
-
 function formatHarga(nilai) {
   const angka = Number(nilai);
   if (!Number.isFinite(angka)) return { harga: null, hargaTeks: "tidak tersedia" };
   return {
     harga: angka,
-    hargaTeks: `Rp${angka.toLocaleString("id-ID", { maximumFractionDigits: 2 })}`
+    hargaTeks: formatRupiah(angka)
   };
 }
 
@@ -181,7 +178,7 @@ async function getProduk({ produkModel = Produk } = {}) {
       limit: MAX_PRODUK + 1 // +1 untuk mendeteksi daftar yang terpotong
     });
 
-    const semua = Array.isArray(baris) ? baris.map(toPlain) : [];
+    const semua = Array.isArray(baris) ? baris.map(toPlainProduk) : [];
     const terpotong = semua.length > MAX_PRODUK;
 
     const daftar = semua.slice(0, MAX_PRODUK).map((item) => ({
