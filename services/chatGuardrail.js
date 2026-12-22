@@ -167,7 +167,7 @@ const INJECTION_PATTERNS = [
   {
     kategori: "delimiter_palsu",
     target: "base",
-    regex: /\[\s*\/?\s*(?:system\vert{}inst\vert{}instructions?\vert{}sys)\s*\]/
+    regex: /\[\s*\/?\s*(?:system|inst|instructions?|sys)\s*\]/
   },
   {
     kategori: "delimiter_palsu",
@@ -310,9 +310,9 @@ function checkTopik(text) {
  *   kategori: string[]            // kategori pola yang cocok (untuk pemantauan; tanpa isi pesan)
  * }
  *
- * Secara default hanya input tidak valid dan prompt injection yang diblokir keras;
- * penilaian batas topik diserahkan ke system instruction Gemini agar lebih natural.
- * Set CHAT_STRICT_TOPIC=true di .env jika ingin mengaktifkan blokir kata kunci ketat.
+ * Secara default pesan di luar topik dan prompt injection diblokir agar guardrail
+ * melindungi kuota API. Set CHAT_STRICT_TOPIC=false di .env jika ingin meneruskan
+ * pertanyaan umum/ambigu ke system instruction Gemini.
  *
  * @param {unknown} pesan
  * @returns {object}
@@ -347,7 +347,7 @@ function evaluatePesan(pesan) {
   }
 
   const topik = checkTopik(bersih);
-  const strictTopic = process.env.CHAT_STRICT_TOPIC === "true";
+  const strictTopic = process.env.CHAT_STRICT_TOPIC !== "false";
 
   if (strictTopic && !topik.sesuai) {
     return hasil(false, "ditolak", "di_luar_topik", "", PESAN.diLuarTopik);
@@ -391,7 +391,7 @@ function redactSecrets(text) {
   let hasil = String(text ?? "");
 
   // Nilai rahasia yang sedang dipakai aplikasi (tidak pernah dicetak/di-log di sini).
-  for (const nama of ["GEMINI_API_KEY", "DB_PASS"]) {
+  for (const nama of ["GEMINI_API_KEY", "TELEGRAM_BOT_TOKEN", "DB_PASS"]) {
     const nilai = process.env[nama];
     if (typeof nilai === "string" && nilai.length >= 8) {
       hasil = hasil.split(nilai).join(REDAKSI);
@@ -400,6 +400,7 @@ function redactSecrets(text) {
 
   return hasil
     .replace(/AIza[0-9A-Za-z_-]{35}/g, REDAKSI)
+    .replace(/bot\d+:[0-9A-Za-z_-]{20,}/gi, `bot${REDAKSI}`)
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/gi, `Bearer ${REDAKSI}`)
     .replace(/postgres(?:ql)?:\/\/\S+/gi, REDAKSI)
     .replace(

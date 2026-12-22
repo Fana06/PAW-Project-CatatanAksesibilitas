@@ -12,26 +12,36 @@ const { GEMINI_MODEL } = geminiConfig;
 describe("geminiService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    delete process.env.GEMINI_SIMULATE_429;
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    delete process.env.GEMINI_SIMULATE_429;
     geminiConfig.getGeminiClient = originalGetGeminiClient;
   });
 
   it("sends the supplied prompt to a mocked client and returns actual output text", async () => {
-    const create = vi.fn().mockResolvedValue({ output_text: "  Jawaban aksesibilitas  " });
-    getGeminiClient.mockReturnValue({ interactions: { create } });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const generateContent = vi.fn().mockResolvedValue({
+      text: "  Jawaban aksesibilitas  ",
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 }
+    });
+    getGeminiClient.mockReturnValue({ models: { generateContent } });
 
     await expect(generateReply({
       message: "Apa itu a11y?",
       systemInstruction: "Jelaskan aksesibilitas."
     })).resolves.toBe("Jawaban aksesibilitas");
 
-    expect(create).toHaveBeenCalledWith({
+    expect(generateContent).toHaveBeenCalledWith({
       model: GEMINI_MODEL,
-      input: "Apa itu a11y?",
-      system_instruction: "Jelaskan aksesibilitas."
+      contents: "Apa itu a11y?",
+      config: {
+        systemInstruction: "Jelaskan aksesibilitas.",
+        maxOutputTokens: 800,
+        temperature: 0.3
+      }
     });
   });
 
@@ -58,8 +68,10 @@ describe("geminiService", () => {
   });
 
   it("rejects empty model output with a 502 service error", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
     getGeminiClient.mockReturnValue({
-      interactions: { create: vi.fn().mockResolvedValue({ output_text: "  " }) }
+      models: { generateContent: vi.fn().mockResolvedValue({ text: "  " }) }
     });
 
     await expect(generateReply({ message: "a11y", systemInstruction: "aturan" }))
@@ -67,10 +79,11 @@ describe("geminiService", () => {
   });
 
   it("maps provider errors to safe statuses and redacts credentials from logs", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
     const secret = "abcdefghijklmnopqrstuvwxyz";
     const error = Object.assign(new Error(`provider rejected Bearer ${secret}`), { status: 429 });
-    const create = vi.fn().mockRejectedValue(error);
-    getGeminiClient.mockReturnValue({ interactions: { create } });
+    const generateContent = vi.fn().mockRejectedValue(error);
+    getGeminiClient.mockReturnValue({ models: { generateContent } });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await expect(generateReply({ message: "a11y", systemInstruction: "aturan" }))
@@ -80,5 +93,22 @@ describe("geminiService", () => {
       });
     expect(log.mock.calls.flat().join(" ")).not.toContain(secret);
     expect(log.mock.calls.flat().join(" ")).toContain("Bearer [REDACTED]");
+  });
+
+  it("maps SDK request timeouts (including APIConnectionTimeoutError) to HTTP 504", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const timeout = Object.assign(new Error("request timed out"), {
+      name: "APIConnectionTimeoutError"
+    });
+    getGeminiClient.mockReturnValue({
+      models: { generateContent: vi.fn().mockRejectedValue(timeout) }
+    });
+
+    await expect(generateReply({ message: "a11y", systemInstruction: "aturan" }))
+      .rejects.toMatchObject({
+        statusCode: 504,
+        publicMessage: expect.stringContaining("melewati batas waktu")
+      });
   });
 });

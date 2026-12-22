@@ -39,6 +39,7 @@ function redactSecrets(value) {
 
   const secrets = [
     process.env.GEMINI_API_KEY,
+    process.env.TELEGRAM_BOT_TOKEN,
     process.env.DB_PASS,
     process.env.DATABASE_URL
   ].filter(Boolean);
@@ -49,10 +50,35 @@ function redactSecrets(value) {
 
   return message
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED]")
+    .replace(/bot\d+:[0-9A-Za-z_-]{20,}/gi, "bot[REDACTED]")
     .replace(
       /Bearer\s+[A-Za-z0-9._~+/-]{20,}=*/gi,
       "Bearer [REDACTED]"
     );
+}
+
+// Mendeteksi timeout dari Fetch, Node network, maupun wrapper error SDK @google/genai.
+function isTimeoutError(error) {
+  const causes = [error, error?.cause].filter(Boolean);
+
+  return causes.some((cause) =>
+    [
+      "RequestTimeoutError",
+      "TimeoutError",
+      "AbortError",
+      "APIConnectionTimeoutError",
+      "ContinuationTimeoutError"
+    ].includes(cause.name) ||
+    [
+      "ETIMEDOUT",
+      "ESOCKETTIMEDOUT",
+      "ECONNABORTED",
+      "UND_ERR_CONNECT_TIMEOUT",
+      "UND_ERR_HEADERS_TIMEOUT",
+      "UND_ERR_BODY_TIMEOUT"
+    ].includes(cause.code) ||
+    /\btimed?\s*out\b/i.test(String(cause.message || ""))
+  );
 }
 
 // Pesan aman yang dikembalikan kepada frontend.
@@ -121,6 +147,8 @@ async function generateReply({ message, systemInstruction }) {
     throw error;
   }
 
+  const startedAt = Date.now();
+
   try {
     console.log("[GEMINI] Mengirim request...");
     console.log("[GEMINI] Model:", GEMINI_MODEL);
@@ -132,14 +160,12 @@ async function generateReply({ message, systemInstruction }) {
       throw quotaError;
     }
 
-    const startedAt = Date.now();
-
     const response = await client.models.generateContent({
       model: GEMINI_MODEL,
       contents: message.trim(),
       config: {
         systemInstruction: systemInstruction.trim(),
-        maxOutputTokens: 350,
+        maxOutputTokens: 800,
         temperature: 0.3
       }
     });
@@ -173,16 +199,24 @@ async function generateReply({ message, systemInstruction }) {
     }
 
     const status = getStatusCode(error);
+    const timedOut = isTimeoutError(error) || status === 408;
     const detail = redactSecrets(error?.message || error);
 
     console.error(
-      "[GEMINI] Request gagal. HTTP status:",
-      status || "tidak diketahui"
+      `[GEMINI] Request gagal dalam ${Date.now() - startedAt} ms. HTTP status:`,
+      timedOut ? 504 : status || "tidak diketahui"
     );
     console.error(
       "[GEMINI] Detail error:",
       detail.slice(0, 1500)
     );
+
+    if (timedOut) {
+      throw new GeminiServiceError(
+        504,
+        "Permintaan ke Gemini melewati batas waktu. Silakan coba lagi."
+      );
+    }
 
     throw new GeminiServiceError(
       status === 429 ? 429 : status === 503 ? 503 : 502,

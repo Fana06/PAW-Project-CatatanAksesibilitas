@@ -104,7 +104,7 @@ if (productList) {
         headers: csrfHeaders
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.pesan || "Produk gagal dihapus.");
+      if (!response.ok) throw new Error(result.pesan || result.message || "Produk gagal dihapus.");
       await loadProduk();
     } catch (error) {
       window.alert(error.message);
@@ -176,7 +176,7 @@ if (productForm) {
       if (!response.ok) {
         const validationMessage = result.errors
           ? Object.values(result.errors).join(" ")
-          : result.pesan;
+          : (result.pesan || result.message);
         throw new Error(validationMessage || "Data gagal disimpan.");
       }
 

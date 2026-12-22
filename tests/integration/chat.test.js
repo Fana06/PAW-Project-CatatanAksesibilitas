@@ -126,4 +126,27 @@ describe("Integration Test - Fitur Chat AI (/api/chat)", () => {
       message: "Batas permintaan Gemini tercapai."
     });
   });
+
+  it("POST /api/chat meneruskan timeout Gemini sebagai HTTP 504", async () => {
+    const user = request.agent(app);
+    const csrfToken = await getCsrfToken(user, "/assistant");
+    vi.spyOn(Produk, "findAll").mockResolvedValue([]);
+    vi.spyOn(geminiService, "generateReply").mockRejectedValue(
+      new geminiService.GeminiServiceError(
+        504,
+        "Permintaan ke Gemini melewati batas waktu. Silakan coba lagi."
+      )
+    );
+
+    const res = await user
+      .post("/api/chat")
+      .set("X-CSRF-Token", csrfToken)
+      .send({ message: chatMessages.validStrong });
+
+    expect(res.status).toBe(504);
+    expect(res.body).toEqual({
+      success: false,
+      message: "Permintaan ke Gemini melewati batas waktu. Silakan coba lagi."
+    });
+  });
 });

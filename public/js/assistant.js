@@ -13,7 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Gemini hanya ada di server (POST /api/chat).
   const CHAT_ENDPOINT = "/api/chat";
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
-  const REQUEST_TIMEOUT_MS = 60000;
+  const REQUEST_TIMEOUT_MS = 100000;
   const BUTTON_LABEL = sendButton.textContent.trim();
   const READY_TEXT = status.textContent.trim();
 
@@ -107,9 +107,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function fallbackMessage(statusCode) {
     if (statusCode === 400) return "Pertanyaan tidak valid.";
+    if (statusCode === 403) {
+      return "Token keamanan (CSRF) tidak valid. Muat ulang halaman lalu coba lagi.";
+    }
     if (statusCode === 404) return "Layanan chat belum tersedia di server.";
     if (statusCode === 429) {
-      return "Terlalu banyak permintaan. Silakan coba beberapa saat lagi.";
+      return "Kuota atau batas permintaan Gemini tercapai. Silakan coba beberapa saat lagi.";
+    }
+    if (statusCode === 504) {
+      return "Gemini tidak merespons dalam batas waktu. Silakan coba lagi.";
+    }
+    if (statusCode === 502) {
+      return "Terjadi kesalahan pada layanan Gemini. Silakan coba lagi nanti.";
     }
     if (statusCode >= 500) {
       return "Server sedang bermasalah. Silakan coba lagi nanti.";
@@ -148,15 +157,16 @@ document.addEventListener("DOMContentLoaded", () => {
       const result = await readJson(response);
 
       if (!response.ok || !result || result.success !== true) {
-    const serverMessage =
-        result && typeof result.message === "string"
-        ? result.message.trim()
-          : "";
+        const serverMessage =
+          result && typeof result.message === "string"
+            ? result.message.trim()
+            : "";
 
-    throw new Error(
-        serverMessage || fallbackMessage(response.status)
-    );
-    }
+        const statusMessage = [403, 429, 504].includes(response.status)
+          ? fallbackMessage(response.status)
+          : serverMessage || fallbackMessage(response.status);
+        throw new Error(statusMessage);
+      }
 
       const reply =
         result.data && (result.data.balasan ?? result.data.reply);

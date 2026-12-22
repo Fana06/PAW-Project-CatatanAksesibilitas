@@ -65,12 +65,17 @@ function createChatHandler({
 
       // systemInstruction sudah memuat aturan sistem dan data referensi,
       // jadi konteks tidak dikirim lagi lewat parameter context.
+      console.log("[CHAT] Mulai membangun konteks...");
+      const contextStartedAt = Date.now();
       const { systemInstruction } = await contextService.buildChatContext();
+      console.log(`[CHAT] Konteks selesai dalam ${Date.now() - contextStartedAt} ms.`);
       const geminiService = loadGeminiService();
+      const geminiStartedAt = Date.now();
       const balasan = await geminiService.generateReply({
         message: hasil.pesanBersih,
         systemInstruction
       });
+      console.log(`[GEMINI] Gemini selesai memberikan jawaban dalam ${Date.now() - geminiStartedAt} ms.`);
 
       const reply = typeof balasan === "string" ? redact(balasan).trim() : "";
       if (!reply) {

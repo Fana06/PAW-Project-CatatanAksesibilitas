@@ -59,7 +59,7 @@ Alur pemrosesan pesan pada fitur AI Accessibility Assistant, mulai dari pemeriks
 flowchart TD
   S((Mulai)) --> CSRF["Middleware CSRF: verifikasi token sesi"]
   CSRF -- "Tidak valid" --> E403["403 JSON: Token CSRF tidak valid"]
-  CSRF -- "Valid" --> MW["Middleware validateChat: cek string, tidak kosong, maks 500 karakter"]
+  CSRF -- "Valid" --> MW["Middleware validateChat: cek string, tidak kosong, maks 4.000 karakter"]
   MW -- "Tidak valid" --> E400A["400 JSON: success false, message error"]
   MW -- "Valid" --> GR["chatGuardrail.evaluatePesan(message)"]
   GR --> G1{"Hasil jenis evaluasi?"}
@@ -147,7 +147,7 @@ sequenceDiagram
   B->>L: POST /api/chat ({ message } + CSRF Token)
   L->>CS: next() (catat waktu mulai)
   CS->>V: Token CSRF valid -> next()
-  V->>C: Validasi 1..500 karakter lolos -> next()
+  V->>C: Validasi 1..4.000 karakter lolos -> next()
   C->>G: evaluatePesan(req.body.message)
   G-->>C: diizinkan: true, pesanBersih
   C->>K: buildChatContext()
@@ -209,7 +209,7 @@ stateDiagram-v2
   [*] --> Idle
   Idle --> Mengirim: Kirim pertanyaan (POST /api/chat)
   Mengirim --> SesiTidakValid: 403 (Token CSRF tidak valid / sesi kedaluwarsa)
-  Mengirim --> InputTidakValid: 400 (kosong / bukan teks / >500 karakter)
+  Mengirim --> InputTidakValid: 400 (kosong / bukan teks / >4.000 karakter)
   Mengirim --> PenolakanSopan: 200 (guardrail tolak off-topic / prompt injection)
   Mengirim --> MenampilkanBalasan: 200 (balasan AI berhasil & teredaksi)
   Mengirim --> BatasKuota: 429 (limit permintaan Gemini tercapai)
