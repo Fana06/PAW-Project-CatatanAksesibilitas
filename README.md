@@ -1,91 +1,131 @@
+# Catatan Aksesibilitas Web (A11yLab)
 
-# Catatan Aksesibilitas Web - Project PAW
+Aplikasi web edukasi dan demonstrasi proyek mata kuliah **Pengembangan Aplikasi Web (PAW)** Kelas A yang membahas penerapan **Web Accessibility (WCAG & prinsip POUR)** berdasarkan jurnal ilmiah Daniel Dang (*"Using Blended HTML-CSS-JS Semantic to Implement Web Accessibility Principles"*, CITRENZ 2023), dilengkapi katalog produk berbasis PostgreSQL, **AI Accessibility Assistant** (Google Gemini), pengerasan keamanan (*Security Hardening*), pengujian otomatis, serta integrasi **Telegram Bot**.
 
-Project ini merupakan pengembangan website Catatan Aksesibilitas untuk mata kuliah Pengembangan Aplikasi Web.
+---
 
-Catatan untuk Week11: Tugas Week11 dijelaskan pad folder "Tugas"
+## Fitur Utama
 
-## Teknologi
-- Node.js
-- Express.js 4
-- CommonJS
-- EJS
-- PostgreSQL
-- Sequelize ORM
-- REST API
-- Logger Middleware
-- Google Gemini API (`@google/genai`)
-- Telegram Bot API (Long Polling & Notifikasi via native `fetch`)
+- **Beranda & Prinsip POUR (`/`):** Pengenalan aksesibilitas web, ringkasan 4 prinsip **POUR** (*Perceivable, Operable, Understandable, Robust*), pratinjau katalog produk dari PostgreSQL, panel pemantauan status API & layanan terintegrasi secara *live*, serta form simulasi masukan.
+- **Ulasan Jurnal (`/ulasan`):** Ringkasan terstruktur jurnal Daniel Dang, tabel penerapan prinsip POUR, tantangan pembelajaran aksesibilitas, dan keterkaitannya dengan proyek.
+- **Katalog & CRUD Produk (`/produk`):** Daftar produk pendukung aksesibilitas dengan fitur pencarian kata kunci dan filter kategori secara *real-time*. Operasi tambah (`/produk/tambah`), ubah (`/produk/:id/edit`), dan hapus dilindungi autentikasi admin + token CSRF.
+- **AI Accessibility Assistant (`/assistant`):** Asisten tanya jawab interaktif berbasis Google Gemini (`gemini-3.5-flash-lite` dengan model *fallback* otomatis) yang dikontekstualisasi dengan prinsip POUR, ringkasan jurnal, dan data katalog PostgreSQL. Dilengkapi tombol pertanyaan cepat (*prompt chips*), penghitung karakter (`4.000`), tombol *Reset Chat*, perenderan respons terformat yang aman dari XSS, serta *guardrail* anti-*prompt injection*.
+- **Integrasi Telegram Bot (`CA-Bot` / `@project_cabot`):** Mengirim notifikasi otomatis ke Telegram admin setiap kali produk ditambah, diubah, atau dihapus melalui `/api/produk`, serta menyediakan bot *commands* berbasis **Long Polling** dengan kontrol akses admin berbasis `TELEGRAM_CHAT_ID`.
+- **Keamanan & Logging:** Proteksi *Content Security Policy* (Helmet), sesi cookie `HttpOnly` + `SameSite=Lax`, autentikasi admin berbasis `bcryptjs`, token CSRF per-sesi, validasi & normalisasi input, serta pencatatan seluruh request HTTP ke `logs/requests.log`.
 
-## Persiapan
+---
 
-1. Pastikan Node.js dan PostgreSQL tersedia.
-2. Gunakan database existing `a11ylab_db`.
-3. Salin `.env.example` menjadi `.env`.
-4. Isi konfigurasi PostgreSQL.
-6. Isi `GEMINI_API_KEY` dan `GEMINI_MODEL` (misalnya `gemini-3.5-flash-lite`) pada `.env` lokal.
-7. Isi `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` pada `.env` lokal untuk integrasi Telegram Bot.
-8. Isi `SESSION_SECRET` dengan nilai acak minimal 32 karakter.
-9. Isi `ADMIN_USERNAME` dan `ADMIN_PASSWORD_HASH` untuk akun admin.
-10. Jangan commit file `.env`.
+## Teknologi yang Digunakan
 
-Buat hash password admin menggunakan prompt lokal berikut. Masukkan password saat
-diminta, lalu salin hash yang tercetak ke `ADMIN_PASSWORD_HASH` di `.env`:
+- **Runtime & Backend:** Node.js, Express.js 4 (CommonJS)
+- **View & Styling:** EJS, CSS kustom (`Atkinson Hyperlegible`), Bootstrap 5.3.3, Vanilla JavaScript (`fetch` API)
+- **Database & ORM:** PostgreSQL (`a11ylab_db`), Sequelize ORM, `pg`
+- **AI & Messaging:** Google Gemini API (`@google/genai`), Telegram Bot API (native `fetch` Long Polling)
+- **Keamanan:** `helmet`, `express-session`, `bcryptjs`, proteksi CSRF kustom
+- **Pengujian & Coverage:** Vitest, Supertest, `@vitest/coverage-v8`
+
+---
+
+## Struktur Proyek
+
+```text
+PAW-Project-CatatanAksesibilitas/
+├── app.js                     # Entry point Express, Helmet CSP, session, logger, dan server startup
+├── config/                    # Konfigurasi aplikasi, PostgreSQL, Google Gemini, dan Telegram
+├── controllers/               # Handler web, admin, REST API (/api/*), dan chat AI (/api/chat)
+├── database/                  # Skrip SQL pembuatan database a11ylab_db
+├── logs/                      # Direktori log request HTTP (requests.log)
+├── middlewares/               # CSRF, session, requireAdmin, logger, dan validasi chat
+├── models/                    # Model Sequelize (Produk) dan data statis prinsip POUR
+├── public/                    # Aset statis (CSS, SVG, dan JavaScript frontend)
+├── routes/                    # Definisi route web, admin, api, dan chat
+├── seeders/                   # Seeder data awal produk
+├── services/                  # Logika bisnis (produkService, geminiService, telegramService, guardrail, context)
+├── tests/                     # Unit test, integration test, security test, fixtures, dan helpers
+├── tugas/                     # Dokumentasi tugas Week 11–14 beserta screenshot bukti
+├── uml/                       # Diagram structural dan behavior (Mermaid)
+├── utils/                     # Validasi produk, format waktu, konstanta chat, dan data tim
+└── views/                     # Template EJS dan partials
+```
+
+---
+
+## Persiapan & Konfigurasi Environment
+
+1. Pastikan **Node.js** (disarankan v22+) dan **PostgreSQL** sudah terpasang.
+2. Buat database `a11ylab_db` (atau jalankan `database/create-database.sql`).
+3. Salin `.env.example` menjadi `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+4. Lengkapi variabel environment di `.env` lokal:
+   - **PostgreSQL:** `DB_HOST`, `DB_PORT`, `DB_NAME=a11ylab_db`, `DB_USER`, `DB_PASS`
+   - **Google Gemini:** `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_TIMEOUT_MS=45000`
+   - **Telegram Bot:** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (isi dengan token dari `@BotFather` dan chat ID admin)
+   - **Admin & Session:** `SESSION_SECRET` (acak minimal 32 karakter), `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`
+
+Buat hash `bcrypt` untuk `ADMIN_PASSWORD_HASH` menggunakan perintah berikut (jangan bagikan password atau hash ke siapa pun):
 
 ```sh
 node -e "const readline=require('node:readline');const bcrypt=require('bcryptjs');const rl=readline.createInterface({input:process.stdin,output:process.stdout});rl.question('Admin password: ',async password=>{console.log(await bcrypt.hash(password,12));rl.close();});"
 ```
 
-Jangan membagikan hash maupun password admin. Session disimpan sementara di
-memory proses (bukan database); sesi hilang ketika server dimulai ulang.
+> **Catatan Keamanan:** Jangan pernah meng-commit file `.env`, API key, token bot, password, atau session secret ke repository GitHub. Session admin disimpan di memory proses server, sehingga sesi akan direset saat server dimulai ulang.
 
-## Instalasi
+---
+
+## Instalasi & Menjalankan Aplikasi
 
 ```bash
+# 1. Pasang dependency
 npm install
-```
 
-Jalankan aplikasi:
+# 2. (Opsional) Isi data awal katalog produk
+npm run seed
 
-```bash
+# 3. Jalankan aplikasi (development watch mode)
 npm run dev
 ```
 
-Buka:
+Atau untuk mode standar:
 
-http://localhost:3000
+```bash
+npm start
+```
 
-## Halaman Website
+Buka di browser: **http://localhost:3000**
 
-| Path | Keterangan |
-|---|---|
-| / | Beranda |
-| /ulasan | Ulasan jurnal |
-| /produk | Pengelolaan produk |
-| /admin/login | Login admin |
-| /produk/tambah | Tambah produk (admin) |
-| /produk/:id/edit | Edit produk (admin) |
-| /assistant | AI Accessibility Assistant |
+---
 
-## REST API
+## Daftar Halaman & REST API
 
-| Method | Endpoint | Keterangan |
+### Halaman Web
+
+| Path | Akses | Keterangan |
 |---|---|---|
-| GET | /api/status | Status server |
-| GET | /api/produk | Semua produk |
-| GET | /api/produk/:id | Detail produk |
-| POST | /api/produk | Tambah produk |
-| PUT | /api/produk/:id | Ubah produk |
-| DELETE | /api/produk/:id | Hapus produk |
-| POST | /api/chat | Chat AI Gemini |
+| `/` | Publik | Beranda, prinsip POUR, pratinjau produk, status API, & form simulasi masukan |
+| `/ulasan` | Publik | Ulasan jurnal ilmiah Daniel Dang dan implementasi POUR |
+| `/produk` | Publik (kelola: Admin) | Katalog produk dengan pencarian & filter kategori |
+| `/assistant` | Publik | Antarmuka AI Accessibility Assistant |
+| `/admin/login` | Publik | Halaman login administrator |
+| `/produk/tambah` | Admin | Form tambah produk baru |
+| `/produk/:id/edit` | Admin | Form ubah data produk |
 
-Endpoint baca produk tetap publik. Operasi tambah, ubah, dan hapus produk
-membutuhkan sesi admin serta token CSRF. API Key Gemini, secret sesi, dan
-kredensial admin harus berasal dari environment; test menggunakan nilai dummy.
+### Endpoint REST API
 
-## Format API Chat
+| Method | Endpoint | Autentikasi & CSRF | Keterangan |
+|---|---|---|---|
+| `GET` | `/api/status` | Publik | Metadata server, status Gemini AI, dan status Telegram Bot |
+| `GET` | `/api/produk` | Publik | Daftar seluruh produk dari PostgreSQL |
+| `GET` | `/api/produk/:id` | Publik | Detail satu produk berdasarkan ID |
+| `POST` | `/api/produk` | Admin + CSRF | Tambah produk baru & kirim notifikasi Telegram |
+| `PUT` | `/api/produk/:id` | Admin + CSRF | Ubah data produk & kirim notifikasi Telegram |
+| `DELETE` | `/api/produk/:id` | Admin + CSRF | Hapus produk & kirim notifikasi Telegram |
+| `POST` | `/api/chat` | CSRF | Kirim pertanyaan ke AI Accessibility Assistant |
 
-Request:
+### Format API Chat (`POST /api/chat`)
+
+Request (sertakan header `X-CSRF-Token` dari `<meta name="csrf-token">`):
 
 ```json
 {
@@ -93,7 +133,7 @@ Request:
 }
 ```
 
-Response:
+Response sukses (`200 OK`):
 
 ```json
 {
@@ -104,62 +144,76 @@ Response:
 }
 ```
 
+---
+
 ## Integrasi Telegram Bot (Week 14)
 
-- Notifikasi otomatis dikirim ke `TELEGRAM_CHAT_ID` setiap kali produk berhasil ditambah, diubah, atau dihapus melalui `/api/produk`.
-- Kegagalan koneksi Telegram tidak menggagalkan operasi CRUD aplikasi web.
-- Long Polling berjalan otomatis saat server dimulai (`node app.js` / `npm run dev`) dan dinonaktifkan saat pengujian otomatis.
-- Perintah bot tersedia: `/start`, `/help`, `/produk`, `/detail <id>`, `/cari <kata_kunci>`, `/status`, dan `/hapus <id>` (perintah data & administrasi dibatasi untuk `TELEGRAM_CHAT_ID` terdaftar).
+- **Notifikasi Otomatis:** Setiap aksi `POST`, `PUT`, dan `DELETE` pada `/api/produk` mengirim ringkasan aktivitas ke `TELEGRAM_CHAT_ID` setelah operasi database berhasil. Bila Telegram sedang tidak dapat dijangkau, transaksi web tetap berhasil (*fail-safe*).
+- **Long Polling:** Aktif otomatis saat server dijalankan melalui `startServer()` di `app.js` dan dinonaktifkan saat pengujian Vitest.
+- **Perintah Bot:**
+  - `/start`, `/help` — Informasi bot dan daftar perintah.
+  - `/produk` *(Admin)* — Menampilkan daftar produk dari database PostgreSQL.
+  - `/detail <id>` *(Admin)* — Menampilkan detail produk berdasarkan ID.
+  - `/cari <kata_kunci>` *(Admin)* — Mencari produk berdasarkan nama, kategori, atau deskripsi.
+  - `/status` *(Admin)* — Menampilkan ringkasan status server, jumlah produk, dan Gemini AI.
+  - `/hapus <id>` *(Admin)* — Menghapus produk langsung melalui layanan bersama (`produkService`).
 
-## Keamanan API Key
+---
 
-- GEMINI_API_KEY disimpan di environment.
-- API key hanya digunakan di backend.
-- Jangan meletakkan API key di JavaScript frontend.
-- Jangan menampilkan API key dalam log.
-- Jangan memasukkan API key asli ke README atau GitHub.
+## Pengujian Otomatis & Pemeriksaan Sintaks
 
-## Database
+```bash
+# Jalankan seluruh unit test dan integration test
+npm run test:run
 
-Database menggunakan PostgreSQL existing:
+# Jalankan unit test atau integration test saja
+npm run test:unit
+npm run test:integration
 
-`a11ylab_db`
+# Jalankan seluruh test beserta laporan code coverage V8
+npm run test:coverage
+```
 
-Tidak membuat database pengganti.
-
-## Logger Middleware
-
-Logger Middleware tetap dipasang secara global melalui app.js.
-
-Log request disimpan di:
-
-`logs/requests.log`
-
-## Pengujian
-
-Pemeriksaan sintaks:
+Pemeriksaan sintaks manual modul utama:
 
 ```bash
 node --check app.js
 node --check routes/index.js
 node --check routes/web.js
 node --check routes/api.js
-node --check controllers/assistantController.js
+node --check controllers/apiController.js
+node --check controllers/chatController.js
+node --check services/telegramService.js
 node --check public/js/assistant.js
 ```
 
-Endpoint yang perlu diperiksa:
+---
 
-- GET /api/status
-- GET /api/produk
-- POST /api/chat
-- GET /assistant
+## Tangkapan Layar Aplikasi
 
-Pengujian CRUD lama tetap dilakukan untuk memastikan tidak terjadi regresi.
+### 1. Beranda & Status Integrasi API
+![Halaman Beranda](./tugas/images/readme/01-beranda.png)
+![Panel Status Integrasi API](./tugas/images/readme/02-status-api.png)
 
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/7c40a471-923b-4e61-979e-2e0d315007db" />
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/a53376cb-b744-4434-b9e4-ea892823eb8a" />
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/e299f0a6-2fdf-479f-b237-7a0212932de9" />
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/965eb208-010b-4bd9-bd00-2ee6e0bdf332" />
-RPD Gemini telah mencapai limit karena dicoba berkali-kali untuk troubleshooting
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/72a98001-9733-44e9-8c53-47e445d3559d" />
+### 2. Ulasan Jurnal & Kelola Produk
+![Halaman Ulasan Jurnal](./tugas/images/readme/03-ulasan-jurnal.png)
+![Halaman Kelola Produk](./tugas/images/readme/04-kelola-produk.png)
+
+### 3. Login Admin & AI Accessibility Assistant
+![Halaman Login Admin](./tugas/images/readme/05-admin-login.png)
+![AI Accessibility Assistant](./tugas/images/readme/06-ai-assistant.png)
+
+### 4. Integrasi Telegram Bot (`CA-Bot`)
+![BotFather dan Start CA-Bot](./tugas/images/week14/01-botfather-dan-start.png)
+
+---
+
+## Anggota Kelompok (Kelas A)
+
+| Nama | NIM |
+|---|---|
+| Reyhan Arya Yudha | `20240140025` |
+| Amiludin Nazar Ali Ghufron | `20240140005` |
+| Aquilla Faza Naufan | `20240140006` |
+| Bintang Aulia Farhantifka | `20240140051` |
+| Arby Pangestu | `20240140167` |
