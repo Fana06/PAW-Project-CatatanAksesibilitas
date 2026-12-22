@@ -14,8 +14,8 @@ Catatan untuk Week11: Tugas Week11 dijelaskan pad folder "Tugas"
 - Sequelize ORM
 - REST API
 - Logger Middleware
-- Google Gemini API
-- @google/genai
+- Google Gemini API (`@google/genai`)
+- Telegram Bot API (Long Polling & Notifikasi via native `fetch`)
 
 ## Persiapan
 
@@ -23,10 +23,11 @@ Catatan untuk Week11: Tugas Week11 dijelaskan pad folder "Tugas"
 2. Gunakan database existing `a11ylab_db`.
 3. Salin `.env.example` menjadi `.env`.
 4. Isi konfigurasi PostgreSQL.
-5. Isi GEMINI_API_KEY pada `.env` lokal.
-6. Isi `SESSION_SECRET` dengan nilai acak minimal 32 karakter.
-7. Isi `ADMIN_USERNAME` dan `ADMIN_PASSWORD_HASH` untuk akun admin.
-8. Jangan commit file `.env`.
+6. Isi `GEMINI_API_KEY` dan `GEMINI_MODEL` (misalnya `gemini-3.5-flash-lite`) pada `.env` lokal.
+7. Isi `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` pada `.env` lokal untuk integrasi Telegram Bot.
+8. Isi `SESSION_SECRET` dengan nilai acak minimal 32 karakter.
+9. Isi `ADMIN_USERNAME` dan `ADMIN_PASSWORD_HASH` untuk akun admin.
+10. Jangan commit file `.env`.
 
 Buat hash password admin menggunakan prompt lokal berikut. Masukkan password saat
 diminta, lalu salin hash yang tercetak ke `ADMIN_PASSWORD_HASH` di `.env`:
@@ -88,7 +89,7 @@ Request:
 
 ```json
 {
-  "pesan": "Apa itu semantic HTML?"
+  "message": "Apa itu semantic HTML?"
 }
 ```
 
@@ -96,12 +97,19 @@ Response:
 
 ```json
 {
-  "sukses": true,
+  "success": true,
   "data": {
-    "balasan": "Semantic HTML adalah..."
+    "reply": "Semantic HTML adalah..."
   }
 }
 ```
+
+## Integrasi Telegram Bot (Week 14)
+
+- Notifikasi otomatis dikirim ke `TELEGRAM_CHAT_ID` setiap kali produk berhasil ditambah, diubah, atau dihapus melalui `/api/produk`.
+- Kegagalan koneksi Telegram tidak menggagalkan operasi CRUD aplikasi web.
+- Long Polling berjalan otomatis saat server dimulai (`node app.js` / `npm run dev`) dan dinonaktifkan saat pengujian otomatis.
+- Perintah bot tersedia: `/start`, `/help`, `/produk`, `/detail <id>`, `/cari <kata_kunci>`, `/status`, dan `/hapus <id>` (perintah data & administrasi dibatasi untuk `TELEGRAM_CHAT_ID` terdaftar).
 
 ## Keamanan API Key
 

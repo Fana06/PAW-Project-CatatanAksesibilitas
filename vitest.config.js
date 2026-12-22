@@ -11,6 +11,7 @@ module.exports = defineConfig({
     coverage: {
       provider: "v8",
       include: [
+        "config/telegram.js",
         "controllers/adminController.js",
         "controllers/apiController.js",
         "controllers/chatController.js",
@@ -23,6 +24,8 @@ module.exports = defineConfig({
         "services/chatContextService.js",
         "services/chatGuardrail.js",
         "services/geminiService.js",
+        "services/produkService.js",
+        "services/telegramService.js",
         "utils/dataTim.js",
         "utils/format.js",
         "utils/validateProduk.js",
