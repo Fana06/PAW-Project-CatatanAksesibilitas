@@ -1,6 +1,7 @@
 const {
   getGeminiClient,
-  GEMINI_MODEL
+  GEMINI_MODEL,
+  GEMINI_FALLBACK_MODELS = []
 } = require("../config/gemini");
 
 class GeminiServiceError extends Error {
@@ -148,81 +149,110 @@ async function generateReply({ message, systemInstruction }) {
   }
 
   const startedAt = Date.now();
+  const modelCandidates = [
+    GEMINI_MODEL,
+    ...GEMINI_FALLBACK_MODELS.filter((m) => m && m !== GEMINI_MODEL)
+  ];
 
-  try {
+  // Simulasi kuota habis (HTTP 429) khusus pengujian Error Handling Week 13.
+  if (process.env.GEMINI_SIMULATE_429 === "true") {
     console.log("[GEMINI] Mengirim request...");
     console.log("[GEMINI] Model:", GEMINI_MODEL);
-
-    // Simulasi kuota habis (HTTP 429) khusus pengujian Error Handling Week 13.
-    if (process.env.GEMINI_SIMULATE_429 === "true") {
-      const quotaError = new Error("Resource has been exhausted (429 simulated).");
-      quotaError.status = 429;
-      throw quotaError;
-    }
-
-    const response = await client.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: message.trim(),
-      config: {
-        systemInstruction: systemInstruction.trim(),
-        maxOutputTokens: 800,
-        temperature: 0.3
-      }
-    });
-
-    const latencyMs = Date.now() - startedAt;
-    const usage = response?.usageMetadata || {};
-
-    console.log(`[GEMINI] Latency: ${latencyMs} ms`);
-    console.log(
-      `[GEMINI] Token | input: ${usage.promptTokenCount ?? "N/A"}, output: ${usage.candidatesTokenCount ?? "N/A"}, total: ${usage.totalTokenCount ?? "N/A"}`
-    );
-
-    const reply =
-      typeof response?.text === "string"
-        ? response.text.trim()
-        : "";
-
-    if (!reply) {
-      console.error("[GEMINI] Response tidak memiliki output teks.");
-      throw new GeminiServiceError(
-        502,
-        "Gemini tidak menghasilkan jawaban. Silakan coba lagi."
-      );
-    }
-
-    console.log("[GEMINI] Request berhasil.");
-    return reply;
-  } catch (error) {
-    if (error instanceof GeminiServiceError) {
-      throw error;
-    }
-
-    const status = getStatusCode(error);
-    const timedOut = isTimeoutError(error) || status === 408;
-    const detail = redactSecrets(error?.message || error);
-
-    console.error(
-      `[GEMINI] Request gagal dalam ${Date.now() - startedAt} ms. HTTP status:`,
-      timedOut ? 504 : status || "tidak diketahui"
-    );
-    console.error(
-      "[GEMINI] Detail error:",
-      detail.slice(0, 1500)
-    );
-
-    if (timedOut) {
-      throw new GeminiServiceError(
-        504,
-        "Permintaan ke Gemini melewati batas waktu. Silakan coba lagi."
-      );
-    }
-
-    throw new GeminiServiceError(
-      status === 429 ? 429 : status === 503 ? 503 : 502,
-      getPublicErrorMessage(status)
-    );
+    const quotaError = new Error("Resource has been exhausted (429 simulated).");
+    quotaError.status = 429;
+    console.error(`[GEMINI] Request gagal dalam ${Date.now() - startedAt} ms. HTTP status:`, 429);
+    console.error("[GEMINI] Detail error:", redactSecrets(quotaError.message));
+    throw new GeminiServiceError(429, getPublicErrorMessage(429));
   }
+
+  let lastError = null;
+
+  for (let i = 0; i < modelCandidates.length; i += 1) {
+    const modelName = modelCandidates[i];
+    const isLastCandidate = i === modelCandidates.length - 1;
+
+    try {
+      console.log("[GEMINI] Mengirim request...");
+      console.log("[GEMINI] Model:", modelName);
+
+      const response = await client.models.generateContent({
+        model: modelName,
+        contents: message.trim(),
+        config: {
+          systemInstruction: systemInstruction.trim(),
+          maxOutputTokens: 800,
+          temperature: 0.3
+        }
+      });
+
+      const latencyMs = Date.now() - startedAt;
+      const usage = response?.usageMetadata || {};
+
+      console.log(`[GEMINI] Latency: ${latencyMs} ms`);
+      console.log(
+        `[GEMINI] Token | input: ${usage.promptTokenCount ?? "N/A"}, output: ${usage.candidatesTokenCount ?? "N/A"}, total: ${usage.totalTokenCount ?? "N/A"}`
+      );
+
+      const reply =
+        typeof response?.text === "string"
+          ? response.text.trim()
+          : "";
+
+      if (!reply) {
+        console.error("[GEMINI] Response tidak memiliki output teks.");
+        throw new GeminiServiceError(
+          502,
+          "Gemini tidak menghasilkan jawaban. Silakan coba lagi."
+        );
+      }
+
+      console.log("[GEMINI] Request berhasil.");
+      return reply;
+    } catch (error) {
+      if (error instanceof GeminiServiceError) {
+        throw error;
+      }
+
+      lastError = error;
+      const status = getStatusCode(error);
+      const timedOut = isTimeoutError(error) || status === 408;
+
+      if (!timedOut && (status === 503 || status === 404) && !isLastCandidate) {
+        console.warn(
+          `[GEMINI] Model ${modelName} mengembalikan status ${status}; mencoba model fallback...`
+        );
+        continue;
+      }
+
+      const detail = redactSecrets(error?.message || error);
+      console.error(
+        `[GEMINI] Request gagal dalam ${Date.now() - startedAt} ms. HTTP status:`,
+        timedOut ? 504 : status || "tidak diketahui"
+      );
+      console.error(
+        "[GEMINI] Detail error:",
+        detail.slice(0, 1500)
+      );
+
+      if (timedOut) {
+        throw new GeminiServiceError(
+          504,
+          "Permintaan ke Gemini melewati batas waktu. Silakan coba lagi."
+        );
+      }
+
+      throw new GeminiServiceError(
+        status === 429 ? 429 : status === 503 ? 503 : 502,
+        getPublicErrorMessage(status)
+      );
+    }
+  }
+
+  const fallbackStatus = getStatusCode(lastError);
+  throw new GeminiServiceError(
+    fallbackStatus === 503 ? 503 : 502,
+    getPublicErrorMessage(fallbackStatus)
+  );
 }
 
 module.exports = {

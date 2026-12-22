@@ -2,7 +2,7 @@ function formatRupiah(value) {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
     currency: "IDR",
-    maximumFractionDigits: 0
+    maximumFractionDigits: 2
   }).format(Number(value) || 0);
 }
 
@@ -51,6 +51,72 @@ const csrfHeaders = { "X-CSRF-Token": csrfToken };
 const productList = document.querySelector("#produk-list");
 const productStatus = document.querySelector("#produk-status");
 const productError = document.querySelector("#produk-error");
+const searchInput = document.querySelector("#produk-search");
+const categorySelect = document.querySelector("#produk-kategori-filter");
+
+let allProducts = [];
+
+function populateCategories(products) {
+  if (!categorySelect) return;
+  const previous = categorySelect.value;
+  const categories = [...new Set(products.map((item) => item.kategori).filter(Boolean))].sort();
+  categorySelect.replaceChildren();
+
+  const defaultOpt = document.createElement("option");
+  defaultOpt.value = "";
+  defaultOpt.textContent = "Semua kategori";
+  categorySelect.appendChild(defaultOpt);
+
+  categories.forEach((cat) => {
+    const opt = document.createElement("option");
+    opt.value = cat;
+    opt.textContent = cat;
+    categorySelect.appendChild(opt);
+  });
+
+  if (categories.includes(previous)) {
+    categorySelect.value = previous;
+  }
+}
+
+function renderFilteredProducts() {
+  if (!productList) return;
+  productList.replaceChildren();
+
+  if (allProducts.length === 0) {
+    productStatus.textContent = "Belum ada data produk. Silakan tambahkan produk pertama.";
+    return;
+  }
+
+  const query = (searchInput?.value || "").trim().toLowerCase();
+  const selectedCategory = categorySelect?.value || "";
+
+  const filtered = allProducts.filter((produk) => {
+    const matchCategory = !selectedCategory || produk.kategori === selectedCategory;
+    if (!matchCategory) return false;
+    if (!query) return true;
+    const haystack = `${produk.nama} ${produk.kategori} ${produk.deskripsi}`.toLowerCase();
+    return haystack.includes(query);
+  });
+
+  if (filtered.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "Tidak ada produk yang cocok dengan filter pencarian.";
+    productList.appendChild(empty);
+    productStatus.textContent = `0 dari ${allProducts.length} produk cocok.`;
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  filtered.forEach((produk) => fragment.append(createProdukCard(produk)));
+  productList.append(fragment);
+
+  productStatus.textContent =
+    filtered.length === allProducts.length
+      ? `${allProducts.length} produk berhasil dimuat dari database.`
+      : `Menampilkan ${filtered.length} dari ${allProducts.length} produk.`;
+}
 
 async function loadProduk() {
   if (!productList) return;
@@ -67,15 +133,9 @@ async function loadProduk() {
     const products = await response.json();
     if (!Array.isArray(products)) throw new Error("Format data produk tidak sesuai.");
 
-    if (products.length === 0) {
-      productStatus.textContent = "Belum ada data produk. Silakan tambahkan produk pertama.";
-      return;
-    }
-
-    const fragment = document.createDocumentFragment();
-    products.forEach((produk) => fragment.append(createProdukCard(produk)));
-    productList.append(fragment);
-    productStatus.textContent = `${products.length} produk berhasil dimuat dari database.`;
+    allProducts = products;
+    populateCategories(allProducts);
+    renderFilteredProducts();
   } catch (error) {
     productStatus.textContent = "Data produk belum dapat ditampilkan.";
     if (productError) {
@@ -88,6 +148,13 @@ async function loadProduk() {
 }
 
 if (productList) {
+  if (searchInput) {
+    searchInput.addEventListener("input", renderFilteredProducts);
+  }
+  if (categorySelect) {
+    categorySelect.addEventListener("change", renderFilteredProducts);
+  }
+
   productList.addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-delete-id]");
     if (!button) return;
@@ -135,7 +202,7 @@ if (productForm) {
     try {
       const response = await fetch(`/api/produk/${id}`);
       const result = await response.json();
-      if (!response.ok) throw new Error(result.pesan || "Produk tidak ditemukan.");
+      if (!response.ok) throw new Error(result.pesan || result.message || "Produk tidak ditemukan.");
 
       fields.nama.value = result.data.nama;
       fields.kategori.value = result.data.kategori;

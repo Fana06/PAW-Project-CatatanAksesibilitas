@@ -1,7 +1,7 @@
 const geminiConfigPath = require.resolve("../../../config/gemini");
 const geminiServicePath = require.resolve("../../../services/geminiService");
 
-function loadGeminiServiceWithMock(mockGetGeminiClient) {
+function loadGeminiServiceWithMock(mockGetGeminiClient, fallbackModels = []) {
   delete require.cache[geminiServicePath];
   require.cache[geminiConfigPath] = {
     id: geminiConfigPath,
@@ -9,6 +9,7 @@ function loadGeminiServiceWithMock(mockGetGeminiClient) {
     loaded: true,
     exports: {
       GEMINI_MODEL: "gemini-test-model",
+      GEMINI_FALLBACK_MODELS: fallbackModels,
       getGeminiClient: mockGetGeminiClient
     }
   };
@@ -160,5 +161,27 @@ describe("Unit Test - geminiService", () => {
       statusCode: 502,
       publicMessage: expect.stringContaining(message)
     });
+  });
+
+  it("beralih ke model fallback saat model utama mengembalikan 503", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const mockGenerateContent = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 503, message: "high demand" })
+      .mockResolvedValueOnce({ text: "Jawaban dari model cadangan." });
+
+    const { generateReply } = loadGeminiServiceWithMock(
+      () => ({ models: { generateContent: mockGenerateContent } }),
+      ["gemini-fallback-model"]
+    );
+
+    const reply = await generateReply({ message: "WCAG", systemInstruction: "Instruksi" });
+    expect(reply).toBe("Jawaban dari model cadangan.");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+    expect(mockGenerateContent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ model: "gemini-fallback-model" })
+    );
   });
 });

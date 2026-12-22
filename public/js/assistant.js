@@ -4,6 +4,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const messages = document.getElementById("chat-messages");
   const status = document.getElementById("assistant-status");
   const sendButton = document.getElementById("send-button");
+  const clearButton = document.getElementById("clear-chat-button");
+  const counter = document.getElementById("message-counter");
+  const promptChips = document.querySelectorAll(".prompt-chip[data-prompt]");
 
   if (!form || !input || !messages || !status || !sendButton) {
     return;
@@ -14,8 +17,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const CHAT_ENDPOINT = "/api/chat";
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
   const REQUEST_TIMEOUT_MS = 100000;
+  const MAX_LENGTH = Number(input.getAttribute("maxlength")) || 4000;
   const BUTTON_LABEL = sendButton.textContent.trim();
   const READY_TEXT = status.textContent.trim();
+  const initialGreetingHtml = messages.querySelector('[data-initial="true"]')?.cloneNode(true);
 
   const LABELS = {
     user: "Anda",
@@ -28,6 +33,83 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function scrollToBottom() {
     messages.scrollTop = messages.scrollHeight;
+  }
+
+  function updateCounter() {
+    if (!counter) return;
+    const length = Array.from(input.value).length;
+    counter.textContent = `${length.toLocaleString("id-ID")} / ${MAX_LENGTH.toLocaleString("id-ID")}`;
+  }
+
+  // Merender teks inline (**bold**, *italic*, `code`) secara aman tanpa innerHTML.
+  function appendInlineFormatted(parent, line) {
+    const pattern = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+    let lastIndex = 0;
+    let match;
+
+    while ((match = pattern.exec(line)) !== null) {
+      if (match.index > lastIndex) {
+        parent.appendChild(document.createTextNode(line.slice(lastIndex, match.index)));
+      }
+
+      const token = match[0];
+      let el;
+      if (token.startsWith("**") && token.endsWith("**")) {
+        el = document.createElement("strong");
+        el.textContent = token.slice(2, -2);
+      } else if (token.startsWith("*") && token.endsWith("*")) {
+        el = document.createElement("em");
+        el.textContent = token.slice(1, -1);
+      } else {
+        el = document.createElement("code");
+        el.textContent = token.slice(1, -1);
+      }
+
+      parent.appendChild(el);
+      lastIndex = pattern.lastIndex;
+    }
+
+    if (lastIndex < line.length) {
+      parent.appendChild(document.createTextNode(line.slice(lastIndex)));
+    }
+  }
+
+  // Merender paragraf dan daftar bullet secara aman lewat node DOM.
+  function renderFormattedReply(container, rawText) {
+    const lines = String(rawText || "").replace(/\r\n?/g, "\n").split("\n");
+    let currentList = null;
+
+    function closeList() {
+      if (currentList) {
+        container.appendChild(currentList);
+        currentList = null;
+      }
+    }
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) {
+        closeList();
+        continue;
+      }
+
+      const bulletMatch = line.match(/^(?:[-*•]|\d+\.)\s+(.*)$/);
+      if (bulletMatch) {
+        if (!currentList) {
+          currentList = document.createElement("ul");
+        }
+        const li = document.createElement("li");
+        appendInlineFormatted(li, bulletMatch[1]);
+        currentList.appendChild(li);
+      } else {
+        closeList();
+        const p = document.createElement("p");
+        appendInlineFormatted(p, line);
+        container.appendChild(p);
+      }
+    }
+
+    closeList();
   }
 
   function createBubble(role, extraClass) {
@@ -62,8 +144,12 @@ document.addEventListener("DOMContentLoaded", () => {
       role === "error" ? "error-message" : ""
     );
 
-    // textContent agar balasan tidak pernah diinterpretasikan sebagai HTML.
-    content.textContent = text;
+    if (role === "assistant") {
+      renderFormattedReply(content, text);
+    } else {
+      // textContent agar input pengguna/error tidak pernah diinterpretasikan sebagai HTML.
+      content.textContent = text;
+    }
 
     messages.appendChild(wrapper);
     scrollToBottom();
@@ -72,8 +158,6 @@ document.addEventListener("DOMContentLoaded", () => {
   function showLoading() {
     const { wrapper, content } = createBubble("assistant", "loading-message");
 
-    // Status loading diumumkan lewat #assistant-status, jadi bubble ini
-    // disembunyikan dari screen reader agar tidak diumumkan dua kali.
     wrapper.setAttribute("aria-hidden", "true");
 
     for (let i = 0; i < 3; i += 1) {
@@ -128,12 +212,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function readJson(response) {
     const raw = await response.text();
-
     if (!raw) return null;
-
     try {
       return JSON.parse(raw);
-    } catch (parseError) {
+    } catch {
       return null;
     }
   }
@@ -196,14 +278,13 @@ document.addEventListener("DOMContentLoaded", () => {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    // Cegah kirim ganda (misalnya Enter ditekan berulang saat loading).
     if (isSending) return;
 
     const message = input.value.trim();
 
-    // Cegah submit kosong atau hanya berisi spasi.
     if (!message) {
       input.value = "";
+      updateCounter();
       input.setAttribute("aria-invalid", "true");
       status.textContent = "Pertanyaan tidak boleh kosong.";
       input.focus();
@@ -224,17 +305,13 @@ document.addEventListener("DOMContentLoaded", () => {
       addMessage("assistant", reply);
 
       input.value = "";
+      updateCounter();
       status.textContent = "Jawaban diterima.";
     } catch (error) {
       console.error("Assistant request failed:", error.message);
 
       hideLoading();
-
-      // Pesan lengkap muncul di bubble error (diumumkan oleh area log);
-      // status dibuat singkat agar tidak diumumkan dua kali.
       addMessage("error", error.message);
-
-      // Teks pertanyaan dipertahankan agar pengguna bisa mencoba lagi.
       status.textContent = "Terjadi kesalahan.";
     } finally {
       setSending(false);
@@ -259,9 +336,34 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   input.addEventListener("input", () => {
+    updateCounter();
     if (input.hasAttribute("aria-invalid") && input.value.trim()) {
       input.removeAttribute("aria-invalid");
       status.textContent = READY_TEXT;
     }
   });
+
+  promptChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (isSending) return;
+      input.value = chip.dataset.prompt || "";
+      updateCounter();
+      input.removeAttribute("aria-invalid");
+      input.focus();
+    });
+  });
+
+  if (clearButton) {
+    clearButton.addEventListener("click", () => {
+      if (isSending) return;
+      messages.replaceChildren();
+      if (initialGreetingHtml) {
+        messages.appendChild(initialGreetingHtml.cloneNode(true));
+      }
+      status.textContent = READY_TEXT;
+      input.focus();
+    });
+  }
+
+  updateCounter();
 });

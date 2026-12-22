@@ -4,6 +4,7 @@ const { GoogleGenAI } = require("@google/genai");
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_MODEL = (process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+const GEMINI_FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash"];
 const DEFAULT_GEMINI_TIMEOUT_MS = 45000;
 const MAX_GEMINI_TIMEOUT_MS = 90000;
 
@@ -49,5 +50,6 @@ function getGeminiClient() {
 module.exports = {
   getGeminiClient,
   GEMINI_MODEL,
+  GEMINI_FALLBACK_MODELS,
   GEMINI_TIMEOUT_MS
 };

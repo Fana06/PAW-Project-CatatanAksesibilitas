@@ -7,7 +7,7 @@ const anggota = require("../utils/dataTim");
 function renderLogin(res, status, error = null, loggedOut = false) {
   return res.status(status).render("admin/login", {
     judul: `${config.appName} | Admin Login`,
-    activePage: "",
+    activePage: "login",
     error,
     loggedOut,
     anggota

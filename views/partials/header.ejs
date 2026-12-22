@@ -17,7 +17,10 @@
         alt=""
       >
 
-      <span>Catatan Aksesibilitas</span>
+      <span class="brand-text">
+        <span>Catatan Aksesibilitas</span>
+        <span class="brand-sub">A11yLab</span>
+      </span>
     </a>
 
     <nav aria-label="Navigasi utama">
@@ -68,9 +71,7 @@
         </li>
 
         <li>
-          <a 
-          href="/#status-api">Status API
-          </a>
+          <a href="/#status-api">Status API</a>
         </li>
 
         <li class="admin-nav-item">
@@ -80,7 +81,15 @@
               <button type="submit" class="nav-link-button">Logout Admin</button>
             </form>
           <% } else { %>
-            <a href="/admin/login">Login Admin</a>
+            <a
+              href="/admin/login"
+              class="nav-auth-link"
+              <% if (activePage === "login") { %>
+                aria-current="page"
+              <% } %>
+            >
+              Login Admin
+            </a>
           <% } %>
         </li>
 

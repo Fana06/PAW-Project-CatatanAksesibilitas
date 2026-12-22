@@ -15,16 +15,3 @@
 .admin-login-card .btn {
   justify-self: start;
 }
-
-.admin-nav-item form {
-  margin: 0;
-}
-
-.nav-link-button {
-  border: 0;
-  padding: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  text-decoration: underline;
-}

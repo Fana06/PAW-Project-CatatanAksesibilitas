@@ -21,10 +21,25 @@
       <p class="notice-success" role="status"><%= pesan %></p>
     <% } %>
 
-    <p id="produk-status" class="status-text" role="status" aria-live="polite">Memuat data produk...</p>
+    <div class="produk-toolbar">
+      <div class="produk-toolbar-fields">
+        <div class="form-field">
+          <label for="produk-search">Cari produk</label>
+          <input id="produk-search" type="search" placeholder="Cari nama atau deskripsi...">
+        </div>
+        <div class="form-field">
+          <label for="produk-kategori-filter">Filter kategori</label>
+          <select id="produk-kategori-filter">
+            <option value="">Semua kategori</option>
+          </select>
+        </div>
+      </div>
+      <p id="produk-status" class="status-text" role="status" aria-live="polite">Memuat data produk...</p>
+    </div>
+
     <div id="produk-list" class="product-grid" aria-busy="true"></div>
     <p id="produk-error" class="notice-error" role="alert" hidden></p>
-    <p class="small-note mt-4">Halaman ini membaca data melalui endpoint <code>GET /api/produk</code>. Tambah, edit, dan hapus akan memperbarui database.</p>
+    <p class="small-note mt-4">Halaman ini membaca data melalui endpoint <code>GET /api/produk</code>. Tambah, edit, dan hapus akan memperbarui database serta mengirim notifikasi ke Telegram admin.</p>
   </div>
 </main>
 
