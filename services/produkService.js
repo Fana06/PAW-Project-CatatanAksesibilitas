@@ -1,5 +1,6 @@
 const Produk = require("../models/produkModel");
 const { validateProduk } = require("../utils/validateProduk");
+const { formatRupiah } = require("../utils/format");
 
 function parseId(value) {
   const id = Number(value);
@@ -9,12 +10,6 @@ function parseId(value) {
 function toPlainProduk(row) {
   if (!row) return null;
   return typeof row.get === "function" ? row.get({ plain: true }) : row;
-}
-
-function formatRupiah(value) {
-  const angka = Number(value);
-  if (!Number.isFinite(angka)) return "Rp0";
-  return `Rp${angka.toLocaleString("id-ID", { maximumFractionDigits: 2 })}`;
 }
 
 async function listProduk({ limit, order = [["id", "ASC"]] } = {}) {

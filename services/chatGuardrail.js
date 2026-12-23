@@ -11,6 +11,7 @@
  */
 
 const { MAX_MESSAGE_LENGTH } = require("../utils/chatConstants");
+const { redactSecrets: sharedRedactSecrets } = require("../utils/redactSecrets");
 
 const PESAN = {
   tipeTidakValid: "Pertanyaan harus berupa teks.",
@@ -388,25 +389,7 @@ function sanitizeUntrustedText(value, { maxLength = 300, singleLine = true } = {
 const REDAKSI = "[disembunyikan]";
 
 function redactSecrets(text) {
-  let hasil = String(text ?? "");
-
-  // Nilai rahasia yang sedang dipakai aplikasi (tidak pernah dicetak/di-log di sini).
-  for (const nama of ["GEMINI_API_KEY", "TELEGRAM_BOT_TOKEN", "DB_PASS"]) {
-    const nilai = process.env[nama];
-    if (typeof nilai === "string" && nilai.length >= 8) {
-      hasil = hasil.split(nilai).join(REDAKSI);
-    }
-  }
-
-  return hasil
-    .replace(/AIza[0-9A-Za-z_-]{35}/g, REDAKSI)
-    .replace(/bot\d+:[0-9A-Za-z_-]{20,}/gi, `bot${REDAKSI}`)
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{20,}=*/gi, `Bearer ${REDAKSI}`)
-    .replace(/postgres(?:ql)?:\/\/\S+/gi, REDAKSI)
-    .replace(
-      /\b((?:api[_-]?key|secret|token|password|passwd|pwd)\s*[:=]\s*)(["']?)[^\s"']+\2/gi,
-      `$1${REDAKSI}`
-    );
+  return sharedRedactSecrets(text, { placeholder: REDAKSI });
 }
 
 module.exports = {

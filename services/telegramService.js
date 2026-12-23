@@ -3,6 +3,9 @@ const { GEMINI_MODEL } = require("../config/gemini");
 const { getTelegramConfig } = require("../config/telegram");
 const produkService = require("./produkService");
 const format = require("../utils/format");
+const { redactSecrets } = require("../utils/redactSecrets");
+
+const { truncateText } = format;
 
 const AKSI_LABEL = {
   tambah: {
@@ -20,18 +23,11 @@ const AKSI_LABEL = {
 };
 
 function sanitizeTelegramLog(value, token) {
-  let text = String(value ?? "");
   const activeToken = token || (process.env.TELEGRAM_BOT_TOKEN || "").trim();
-  if (activeToken) {
-    text = text.split(activeToken).join("[REDACTED]");
-  }
-  return text.replace(/bot\d+:[0-9A-Za-z_-]{20,}/gi, "bot[REDACTED]");
-}
-
-function truncateText(value, maxLength = 220) {
-  const clean = String(value || "").replace(/\s+/g, " ").trim();
-  if (clean.length <= maxLength) return clean;
-  return `${clean.slice(0, Math.max(maxLength - 1, 0)).trimEnd()}…`;
+  return redactSecrets(value, {
+    placeholder: "[REDACTED]",
+    extraSecrets: activeToken ? [activeToken] : []
+  });
 }
 
 function isAuthorizedAdmin(chatId, userId, telegramConfig = getTelegramConfig()) {

@@ -3,6 +3,7 @@ const {
   GEMINI_MODEL,
   GEMINI_FALLBACK_MODELS = []
 } = require("../config/gemini");
+const { redactSecrets } = require("../utils/redactSecrets");
 
 class GeminiServiceError extends Error {
   constructor(statusCode, publicMessage) {
@@ -32,30 +33,6 @@ function getStatusCode(error) {
 
   const match = String(error?.message || "").match(/\b([45]\d{2})\b/);
   return match ? Number(match[1]) : 0;
-}
-
-// Menyembunyikan kredensial sebelum error dicetak ke terminal.
-function redactSecrets(value) {
-  let message = String(value ?? "");
-
-  const secrets = [
-    process.env.GEMINI_API_KEY,
-    process.env.TELEGRAM_BOT_TOKEN,
-    process.env.DB_PASS,
-    process.env.DATABASE_URL
-  ].filter(Boolean);
-
-  for (const secret of secrets) {
-    message = message.split(secret).join("[REDACTED]");
-  }
-
-  return message
-    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED]")
-    .replace(/bot\d+:[0-9A-Za-z_-]{20,}/gi, "bot[REDACTED]")
-    .replace(
-      /Bearer\s+[A-Za-z0-9._~+/-]{20,}=*/gi,
-      "Bearer [REDACTED]"
-    );
 }
 
 // Mendeteksi timeout dari Fetch, Node network, maupun wrapper error SDK @google/genai.
