@@ -1,29 +1,24 @@
+/**
+ * Router utama aplikasi yang menggabungkan seluruh grup endpoint.
+ *
+ * Pemetaan prefix:
+ * - `/`          -> Halaman web EJS (`routes/web.js`)
+ * - `/admin`     -> Halaman & aksi autentikasi admin (`routes/admin.js`)
+ * - `/api`       -> REST API status dan CRUD produk (`routes/api.js`)
+ * - `/api/chat`  -> Endpoint AI Accessibility Assistant (`routes/chat.js`)
+ */
+
 const express = require("express");
 const web = require("./web");
 const api = require("./api");
 const admin = require("./admin");
+const chat = require("./chat");
+
 const router = express.Router();
-
-let chat = null;
-
-try {
-  chat = require("./chat");
-} catch (error) {
-  const chatModuleBelumAda =
-    error.code === "MODULE_NOT_FOUND" &&
-    error.message.includes("./chat");
-
-  if (!chatModuleBelumAda) {
-    throw error;
-  }
-}
 
 router.use("/", web);
 router.use("/admin", admin);
 router.use("/api", api);
-
-if (chat) {
-  router.use("/api/chat", chat);
-}
+router.use("/api/chat", chat);
 
 module.exports = router;
