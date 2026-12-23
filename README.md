@@ -11,7 +11,7 @@ Aplikasi web edukasi dan demonstrasi proyek mata kuliah **Pengembangan Aplikasi 
 - **Katalog & CRUD Produk (`/produk`):** Daftar produk pendukung aksesibilitas dengan fitur pencarian kata kunci dan filter kategori secara *real-time*. Operasi tambah (`/produk/tambah`), ubah (`/produk/:id/edit`), dan hapus dilindungi autentikasi admin + token CSRF.
 - **AI Accessibility Assistant (`/assistant`):** Asisten tanya jawab interaktif berbasis Google Gemini (`gemini-3.5-flash-lite` dengan model *fallback* otomatis) yang dikontekstualisasi dengan prinsip POUR, ringkasan jurnal, dan data katalog PostgreSQL. Dilengkapi tombol pertanyaan cepat (*prompt chips*), penghitung karakter (`4.000`), tombol *Reset Chat*, perenderan respons terformat yang aman dari XSS, serta *guardrail* anti-*prompt injection*.
 - **Integrasi Telegram Bot (`CA-Bot` / `@project_cabot`):** Mengirim notifikasi otomatis ke Telegram admin setiap kali produk ditambah, diubah, atau dihapus melalui `/api/produk`, serta menyediakan bot *commands* berbasis **Long Polling** dengan kontrol akses admin berbasis `TELEGRAM_CHAT_ID`.
-- **Keamanan & Logging:** Proteksi *Content Security Policy* (Helmet), sesi cookie `HttpOnly` + `SameSite=Lax`, autentikasi admin berbasis `bcryptjs`, token CSRF per-sesi, validasi & normalisasi input, serta pencatatan seluruh request HTTP ke `logs/requests.log`.
+- **Keamanan & Logging:** Proteksi *Content Security Policy* (Helmet), sesi cookie `HttpOnly` + `SameSite=Lax`, autentikasi admin berbasis `bcryptjs`, token CSRF per-sesi, validasi & normalisasi input, penyensoran kredensial (`utils/redactSecrets.js`), serta pencatatan log HTTP (`logs/requests.log`) dan aktivitas/error aplikasi (`logs/app.log`).
 
 ---
 
@@ -30,21 +30,20 @@ Aplikasi web edukasi dan demonstrasi proyek mata kuliah **Pengembangan Aplikasi 
 
 ```text
 PAW-Project-CatatanAksesibilitas/
-├── app.js                     # Entry point Express, Helmet CSP, session, logger, dan server startup
+├── index.js                   # Entry point standar root (memanggil startServer dari app.js)
+├── app.js                     # Konfigurasi Express, Helmet CSP, session, logger, dan server startup
 ├── config/                    # Konfigurasi aplikasi, PostgreSQL, Google Gemini, dan Telegram
 ├── controllers/               # Handler web, admin, REST API (/api/*), dan chat AI (/api/chat)
 ├── database/                  # Skrip SQL pembuatan database a11ylab_db
-├── logs/                      # Direktori log request HTTP (requests.log)
-├── middlewares/               # CSRF, session, requireAdmin, logger, dan validasi chat
-├── models/                    # Model Sequelize (Produk) dan data statis prinsip POUR
+├── logs/                      # Direktori log HTTP (requests.log) dan aktivitas aplikasi (app.log)
+├── middlewares/               # CSRF, session, requireAdmin, logger request, dan validasi chat
+├── models/                    # Model Sequelize (Produk) dan model statis (PrinsipModel, JurnalModel)
 ├── public/                    # Aset statis (CSS, SVG, dan JavaScript frontend)
-├── routes/                    # Definisi route web, admin, api, dan chat
-├── seeders/                   # Seeder data awal produk
+├── routes/                    # Definisi route web, admin, api, dan chat (routes/index.js)
 ├── services/                  # Logika bisnis (produkService, geminiService, telegramService, guardrail, context)
 ├── tests/                     # Unit test, integration test, security test, fixtures, dan helpers
-├── tugas/                     # Dokumentasi tugas Week 11–14 beserta screenshot bukti
-├── uml/                       # Diagram structural dan behavior (Mermaid)
-├── utils/                     # Validasi produk, format waktu, konstanta chat, dan data tim
+├── tugas/                     # Dokumentasi tugas Week 11–14, screenshot bukti, dan diagram UML (tugas/uml/)
+├── utils/                     # Validasi produk, format Rupiah/waktu, redactSecrets, logger aplikasi, & data tim
 └── views/                     # Template EJS dan partials
 ```
 
@@ -80,18 +79,19 @@ node -e "const readline=require('node:readline');const bcrypt=require('bcryptjs'
 # 1. Pasang dependency
 npm install
 
-# 2. (Opsional) Isi data awal katalog produk
-npm run seed
-
-# 3. Jalankan aplikasi (development watch mode)
+# 2. Jalankan aplikasi (development watch mode)
 npm run dev
 ```
 
-Atau untuk mode standar:
+Atau jalankan langsung dalam mode standar melalui `app.js` maupun `index.js`:
 
 ```bash
 npm start
+# atau:
+node index.js
 ```
+
+> **Catatan:** Proyek tidak menyertakan data *dummy* / skrip *seeder*; data katalog produk dikelola langsung melalui database PostgreSQL atau halaman `/produk` setelah login admin.
 
 Buka di browser: **http://localhost:3000**
 
@@ -177,15 +177,20 @@ npm run test:coverage
 Pemeriksaan sintaks manual modul utama:
 
 ```bash
+node --check index.js
 node --check app.js
 node --check routes/index.js
 node --check routes/web.js
 node --check routes/api.js
 node --check controllers/apiController.js
 node --check controllers/chatController.js
+node --check services/chatContextService.js
 node --check services/telegramService.js
+node --check utils/logger.js
 node --check public/js/assistant.js
 ```
+
+Dokumentasi arsitektur UML tersedia pada [`tugas/uml/structural/diagram-structural.md`](./tugas/uml/structural/diagram-structural.md) dan [`tugas/uml/behavior/diagram-behavior.md`](./tugas/uml/behavior/diagram-behavior.md).
 
 ---
 
