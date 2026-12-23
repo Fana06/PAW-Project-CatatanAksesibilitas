@@ -4,6 +4,7 @@ const { getTelegramConfig } = require("../config/telegram");
 const produkService = require("./produkService");
 const format = require("../utils/format");
 const { redactSecrets } = require("../utils/redactSecrets");
+const appLogger = require("../utils/logger");
 
 const { truncateText } = format;
 
@@ -142,12 +143,12 @@ async function notifyProdukActivity(aksi, produk) {
   try {
     const pesan = formatProdukNotification(aksi, produk);
     await sendMessage(tg.defaultChatId, pesan, { timeoutMs: 5000 });
+    appLogger.info("TELEGRAM", `Notifikasi (${aksi}) terkirim untuk produk ID ${produk?.id ?? "-"}.`);
     return { sent: true };
   } catch (error) {
-    console.warn(
-      "[TELEGRAM] Gagal mengirim notifikasi:",
-      sanitizeTelegramLog(error.message, tg.botToken)
-    );
+    const safeErr = sanitizeTelegramLog(error.message, tg.botToken);
+    console.warn("[TELEGRAM] Gagal mengirim notifikasi:", safeErr);
+    appLogger.recordOnly("WARN", "TELEGRAM", `Gagal mengirim notifikasi (${aksi}): ${safeErr}`);
     return { sent: false, reason: "send_failed" };
   }
 }
@@ -202,8 +203,11 @@ async function processCommand(rawText, { chatId, userId } = {}) {
 
   const adminCommands = new Set(["/produk", "/detail", "/cari", "/status", "/hapus"]);
   if (adminCommands.has(command) && !admin) {
+    appLogger.warn("TELEGRAM", `Percobaan akses command admin ditolak: ${command}`);
     return "Akses ditolak. Perintah ini hanya tersedia untuk admin terdaftar.";
   }
+
+  appLogger.info("TELEGRAM", `Memproses command ${command} (admin=${admin})`);
 
   if (command === "/produk") {
     const rows = await produkService.listProduk();
@@ -416,7 +420,7 @@ async function runPollingLoop() {
 function startPolling() {
   const tg = getTelegramConfig();
   if (!tg.enabled) {
-    console.log("[TELEGRAM] TELEGRAM_BOT_TOKEN belum diisi; polling dinonaktifkan.");
+    appLogger.info("TELEGRAM", "TELEGRAM_BOT_TOKEN belum diisi; polling dinonaktifkan.");
     return false;
   }
 
@@ -425,7 +429,7 @@ function startPolling() {
   }
 
   pollingActive = true;
-  console.log("[TELEGRAM] Long polling aktif.");
+  appLogger.info("TELEGRAM", "Long polling aktif.");
   void runPollingLoop();
   return true;
 }
@@ -436,7 +440,7 @@ function stopPolling() {
   if (pollingAbortController) {
     pollingAbortController.abort();
   }
-  console.log("[TELEGRAM] Long polling dihentikan.");
+  appLogger.info("TELEGRAM", "Long polling dihentikan.");
   return true;
 }
 

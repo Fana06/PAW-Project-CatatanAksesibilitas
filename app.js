@@ -4,6 +4,7 @@ const express = require("express");
 const path = require("path");
 const config = require("./config");
 const logger = require("./middlewares/logger");
+const appLogger = require("./utils/logger");
 const helmet = require("helmet");
 const { createSessionMiddleware } = require("./middlewares/session");
 const { exposeSecurityLocals } = require("./middlewares/csrf");
@@ -46,6 +47,7 @@ app.use(logger);
 app.use(routes);
 
 app.use((req, res) => {
+  appLogger.warn("HTTP", `404 Tidak ditemukan: ${req.method} ${req.originalUrl}`);
   if (req.originalUrl.startsWith("/api")) {
     return res.status(404).json({ sukses: false, pesan: "Endpoint tidak ditemukan." });
   }
@@ -53,7 +55,8 @@ app.use((req, res) => {
 });
 
 app.use((error, req, res, next) => {
-  console.error("[ERROR]", error);
+  const detail = error && error.message ? error.message : String(error ?? "Unknown error");
+  appLogger.error("ERROR", `500 pada ${req.method} ${req.originalUrl}: ${detail}`);
   if (req.originalUrl.startsWith("/api")) {
     return res.status(500).json({ sukses: false, pesan: "Terjadi kesalahan pada server." });
   }
@@ -63,25 +66,26 @@ app.use((error, req, res, next) => {
 async function startServer() {
   try {
     await sequelize.authenticate();
-    console.log("[DATABASE] Koneksi PostgreSQL berhasil.");
+    appLogger.info("DATABASE", "Koneksi PostgreSQL berhasil.");
 
     await sequelize.sync();
-    console.log("[DATABASE] Tabel berhasil diperiksa.");
+    appLogger.info("DATABASE", "Tabel berhasil diperiksa.");
 
     const server = app.listen(config.port, () => {
-      console.log(`\n${config.appName} berjalan di http://localhost:${config.port}`);
-      console.log("Endpoint: /api/status dan /api/produk\n");
+      appLogger.info("SERVER", `${config.appName} berjalan di http://localhost:${config.port}`);
+      appLogger.info("SERVER", "Endpoint: /api/status, /api/produk, dan /api/chat");
       telegramService.startPolling();
     });
 
     const shutdown = () => {
+      appLogger.info("SERVER", "Mematikan server dan Telegram polling...");
       telegramService.stopPolling();
       server.close();
     };
     process.once("SIGINT", shutdown);
     process.once("SIGTERM", shutdown);
   } catch (error) {
-    console.error("[DATABASE] Koneksi gagal:", error.message);
+    appLogger.error("DATABASE", `Koneksi gagal: ${error.message}`);
     process.exitCode = 1;
   }
 }

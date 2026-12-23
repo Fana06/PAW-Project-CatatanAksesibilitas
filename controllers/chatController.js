@@ -1,5 +1,6 @@
 const defaultGuardrail = require("../services/chatGuardrail");
 const defaultContextService = require("../services/chatContextService");
+const appLogger = require("../utils/logger");
 
 const PESAN = {
   internal: "Terjadi kesalahan pada server. Silakan coba lagi nanti.",
@@ -51,6 +52,7 @@ function createChatHandler({
       const hasil = guardrail.evaluatePesan(req.body && req.body.message);
 
       if (hasil.jenis === "input_tidak_valid") {
+        appLogger.warn("CHAT", `Input chat tidak valid: ${hasil.alasan || "invalid"}`);
         return sendError(res, 400, hasil.pesanPenolakan);
       }
 
@@ -59,26 +61,28 @@ function createChatHandler({
         // balasan asisten agar tampil wajar di UI. Yang dicatat hanya alasan dan
         // kategori pola, tidak pernah isi pesan pengguna.
         const kategori = hasil.kategori.length ? ` (${hasil.kategori.join(", ")})` : "";
-        console.warn(`[CHAT] Pesan ditolak guardrail: ${hasil.alasan}${kategori}`);
+        appLogger.warn("CHAT", `Pesan ditolak guardrail: ${hasil.alasan}${kategori}`);
         return sendSuccess(res, hasil.pesanPenolakan);
       }
 
       // systemInstruction sudah memuat aturan sistem dan data referensi,
       // jadi konteks tidak dikirim lagi lewat parameter context.
-      console.log("[CHAT] Mulai membangun konteks...");
+      appLogger.info("CHAT", "Mulai membangun konteks...");
       const contextStartedAt = Date.now();
       const { systemInstruction } = await contextService.buildChatContext();
-      console.log(`[CHAT] Konteks selesai dalam ${Date.now() - contextStartedAt} ms.`);
+      appLogger.info("CHAT", `Konteks selesai dalam ${Date.now() - contextStartedAt} ms.`);
+
       const geminiService = loadGeminiService();
       const geminiStartedAt = Date.now();
       const balasan = await geminiService.generateReply({
         message: hasil.pesanBersih,
         systemInstruction
       });
-      console.log(`[GEMINI] Gemini selesai memberikan jawaban dalam ${Date.now() - geminiStartedAt} ms.`);
+      appLogger.info("GEMINI", `Gemini selesai memberikan jawaban dalam ${Date.now() - geminiStartedAt} ms.`);
 
       const reply = typeof balasan === "string" ? redact(balasan).trim() : "";
       if (!reply) {
+        appLogger.warn("CHAT", "Layanan AI mengembalikan balasan kosong.");
         return sendError(res, 502, PESAN.balasanKosong);
       }
 
@@ -86,15 +90,16 @@ function createChatHandler({
     } catch (error) {
       if (isServiceError(error)) {
         // geminiService sudah mencatat detail error tanpa rahasia.
+        appLogger.warn("CHAT", `ServiceError HTTP ${error.statusCode}: ${redact(error.publicMessage)}`);
         return sendError(res, error.statusCode, error.publicMessage);
       }
 
       if (error && error.code === "MODULE_NOT_FOUND") {
-        console.error("[CHAT] Modul layanan AI tidak dapat dimuat:", redact(error.message));
+        appLogger.error("CHAT", `Modul layanan AI tidak dapat dimuat: ${redact(error.message)}`);
         return sendError(res, 503, PESAN.layananAiTidakTersedia);
       }
 
-      console.error("[CHAT] Gagal memproses pesan:", redact(error && error.message));
+      appLogger.error("CHAT", `Gagal memproses pesan: ${redact(error && error.message)}`);
       return sendError(res, 500, PESAN.internal);
     }
   };

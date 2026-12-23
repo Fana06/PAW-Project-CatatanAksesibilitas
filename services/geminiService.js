@@ -4,6 +4,7 @@ const {
   GEMINI_FALLBACK_MODELS = []
 } = require("../config/gemini");
 const { redactSecrets } = require("../utils/redactSecrets");
+const appLogger = require("../utils/logger");
 
 class GeminiServiceError extends Error {
   constructor(statusCode, publicMessage) {
@@ -164,11 +165,10 @@ async function generateReply({ message, systemInstruction }) {
 
       const latencyMs = Date.now() - startedAt;
       const usage = response?.usageMetadata || {};
+      const tokenSummary = `input: ${usage.promptTokenCount ?? "N/A"}, output: ${usage.candidatesTokenCount ?? "N/A"}, total: ${usage.totalTokenCount ?? "N/A"}`;
 
       console.log(`[GEMINI] Latency: ${latencyMs} ms`);
-      console.log(
-        `[GEMINI] Token | input: ${usage.promptTokenCount ?? "N/A"}, output: ${usage.candidatesTokenCount ?? "N/A"}, total: ${usage.totalTokenCount ?? "N/A"}`
-      );
+      console.log(`[GEMINI] Token | ${tokenSummary}`);
 
       const reply =
         typeof response?.text === "string"
@@ -177,6 +177,7 @@ async function generateReply({ message, systemInstruction }) {
 
       if (!reply) {
         console.error("[GEMINI] Response tidak memiliki output teks.");
+        appLogger.recordOnly("ERROR", "GEMINI", `Model ${modelName} mengembalikan output teks kosong.`);
         throw new GeminiServiceError(
           502,
           "Gemini tidak menghasilkan jawaban. Silakan coba lagi."
@@ -184,6 +185,7 @@ async function generateReply({ message, systemInstruction }) {
       }
 
       console.log("[GEMINI] Request berhasil.");
+      appLogger.recordOnly("INFO", "GEMINI", `Sukses model=${modelName} latency=${latencyMs} ms (${tokenSummary})`);
       return reply;
     } catch (error) {
       if (error instanceof GeminiServiceError) {
@@ -198,17 +200,25 @@ async function generateReply({ message, systemInstruction }) {
         console.warn(
           `[GEMINI] Model ${modelName} mengembalikan status ${status}; mencoba model fallback...`
         );
+        appLogger.recordOnly("WARN", "GEMINI", `Model ${modelName} mengembalikan status ${status}; beralih ke fallback.`);
         continue;
       }
 
       const detail = redactSecrets(error?.message || error);
+      const reportedStatus = timedOut ? 504 : status || "tidak diketahui";
+      const elapsedMs = Date.now() - startedAt;
       console.error(
-        `[GEMINI] Request gagal dalam ${Date.now() - startedAt} ms. HTTP status:`,
-        timedOut ? 504 : status || "tidak diketahui"
+        `[GEMINI] Request gagal dalam ${elapsedMs} ms. HTTP status:`,
+        reportedStatus
       );
       console.error(
         "[GEMINI] Detail error:",
         detail.slice(0, 1500)
+      );
+      appLogger.recordOnly(
+        "ERROR",
+        "GEMINI",
+        `Request gagal model=${modelName} dalam ${elapsedMs} ms (HTTP ${reportedStatus}): ${detail.slice(0, 500)}`
       );
 
       if (timedOut) {
