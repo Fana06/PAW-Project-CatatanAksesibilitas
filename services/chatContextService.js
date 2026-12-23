@@ -1,146 +1,63 @@
 /**
- * Service konteks chat.
+ * Service penyusun konteks AI Accessibility Assistant (`services/chatContextService.js`).
  *
- * Sumber konteks (semuanya sudah ada di project):
- *  1. Prinsip POUR  -> models/prinsipModel.js (PrinsipModel.getAll())
- *  2. Ringkasan jurnal -> disalin dari views/ulasan.ejs (konstanta RINGKASAN_JURNAL di bawah)
- *  3. Produk -> Produk.findAll() (Sequelize, database a11ylab_db)
+ * Tugas utama modul ini adalah mengumpulkan seluruh data referensi domain website
+ * secara terstruktur dan aman sebelum dikirim ke model Google Gemini melalui
+ * parameter `systemInstruction`.
  *
- * Output utama buildChatContext():
- * {
- *   data:     { prinsip: [...], jurnal: {...}, produk: [...] },
- *   teks:     "<konteks siap pakai dalam bentuk teks>",
- *   systemInstruction: "<aturan + konteks, untuk config.systemInstruction @google/genai>",
- *   metadata: { dibuatPada, sumber, jumlahPrinsip, jumlahProduk, produkStatus, produkTerpotong, peringatan }
- * }
+ * Tiga sumber konteks yang digabungkan:
+ *  1. Prinsip POUR (`models/prinsipModel.js`)
+ *     Empat prinsip dasar Web Accessibility menurut WCAG: Perceivable, Operable,
+ *     Understandable, dan Robust beserta contoh penerapannya.
+ *  2. Ringkasan Jurnal (`models/jurnalModel.js`)
+ *     Rangkuman artikel ilmiah utama yang menjadi materi ulasan website pada halaman
+ *     `/ulasan`, yakni tulisan Daniel Dang ("Using Blended HTML-CSS-JS Semantic to
+ *     Implement Web Accessibility Principles", Proceedings CITRENZ 2023, hlm. 70–77).
+ *     Sumber tunggal di `models/jurnalModel.js` memastikan jawaban AI selalu sinkron
+ *     dengan konten yang tampil pada halaman `/ulasan`.
+ *  3. Katalog Produk (`models/produkModel.js` -> tabel PostgreSQL `produk`)
+ *     Daftar materi/alat bantu aksesibilitas di database aplikasi, dibatasi maksimal
+ *     `MAX_PRODUK` item agar pemakaian token prompt tetap efisien.
  *
- * Catatan keamanan: nama/deskripsi produk dapat diubah lewat CRUD, jadi diperlakukan sebagai
- * data tidak tepercaya (disanitasi, dipotong, dan dibungkus sebagai data, bukan instruksi).
- * Modul ini tidak menyentuh GEMINI_API_KEY dan tidak mencatat isi konteks ke log.
+ * Batas keamanan (*prompt injection defense*):
+ * - Nama, kategori, dan deskripsi produk berasal dari input admin (dapat diubah lewat
+ *   CRUD), sehingga disanitasi oleh `sanitizeUntrustedText()` dan dibungkus tag XML-like
+ *   (`<data_prinsip_pour>`, `<data_jurnal>`, `<data_produk>`) sebagai DATA REFERENSI,
+ *   bukan instruksi yang dapat mengubah perilaku AI.
+ * - Modul ini tidak membaca API key dan tidak pernah mencatat teks konteks ke log.
  */
 
 const Produk = require("../models/produkModel");
 const PrinsipModel = require("../models/prinsipModel");
+const JurnalModel = require("../models/jurnalModel");
 const { sanitizeUntrustedText } = require("./chatGuardrail");
-const { formatRupiah, toPlainProduk } = require("./produkService");
+const { toPlainProduk } = require("./produkService");
+const { formatRupiah } = require("../utils/format");
+const appLogger = require("../utils/logger");
 
+// Batas jumlah produk per prompt agar input token ke Gemini tetap terkendali.
 const MAX_PRODUK = 50;
-const BATAS_PANJANG = { nama: 120, kategori: 80, deskripsi: 300 };
 
-const SUMBER = {
+// Batas panjang tiap field produk setelah sanitasi sebelum disisipkan ke prompt.
+const BATAS_PANJANG = Object.freeze({ nama: 120, kategori: 80, deskripsi: 300 });
+
+// Metadata asal data untuk audit konteks tanpa menaruh data sensitif.
+const SUMBER = Object.freeze({
   prinsip: "models/prinsipModel.js",
-  jurnal: "views/ulasan.ejs",
+  jurnal: "models/jurnalModel.js",
   produk: "Produk.findAll()"
-};
-
-function deepFreeze(objek) {
-  Object.values(objek).forEach((nilai) => {
-    if (nilai && typeof nilai === "object") deepFreeze(nilai);
-  });
-  return Object.freeze(objek);
-}
-
-// Sumber: views/ulasan.ejs (teks disalin tanpa tag HTML). Jika isi halaman ulasan diubah,
-// perbarui konstanta ini agar jawaban AI tetap sinkron dengan halaman.
-const RINGKASAN_JURNAL = deepFreeze({
-  judul: "Using Blended HTML-CSS-JS Semantic to Implement Web Accessibility Principles",
-  penulis: "Daniel Dang",
-  publikasi: "Proceedings: CITRENZ 2023",
-  halaman: "70–77",
-  doi: "10.34074/proc.240110",
-  urlDoi: "https://doi.org/10.34074/proc.240110",
-  sitasi:
-    "Dang, D. (2024). “Using Blended HTML-CSS-JS Semantic to Implement Web Accessibility Principles.” Proceedings: CITRENZ 2023 Conference, 70–77. https://doi.org/10.34074/proc.240110",
-  gambaranUmum: [
-    "Artikel ini membahas pentingnya web accessibility, yaitu upaya mengurangi hambatan agar informasi dan fitur website dapat digunakan oleh lebih banyak orang. Hambatan tersebut tidak hanya berkaitan dengan disabilitas fisik, tetapi juga dapat muncul karena kondisi sementara atau situasional serta keterbatasan sosial-ekonomi.",
-    "Penulis mengangkat tantangan dalam mengajarkan aksesibilitas web kepada mahasiswa dan menjelaskan bagaimana HTML, CSS, serta JavaScript yang digunakan secara tepat dapat membantu menerapkan empat prinsip aksesibilitas, yaitu Perceivable, Operable, Understandable, dan Robust (POUR)."
-  ],
-  intiJurnal:
-    "Aksesibilitas bukan hanya membuat website terlihat baik, tetapi memastikan informasi dan fungsi website dapat dipahami serta digunakan oleh beragam pengguna.",
-  fokusPembahasan: [
-    {
-      judul: "Prinsip aksesibilitas",
-      isi: "Menjelaskan empat prinsip POUR sebagai dasar dalam membangun website yang aksesibel."
-    },
-    {
-      judul: "Tantangan pembelajaran",
-      isi: "Membahas kesulitan mengajarkan aksesibilitas web kepada mahasiswa tingkat sarjana."
-    },
-    {
-      judul: "Penerapan teknologi",
-      isi: "Menjelaskan pemanfaatan semantic HTML, CSS, dan JavaScript untuk mendukung aksesibilitas."
-    }
-  ],
-  penerapanPour: [
-    {
-      prinsip: "Perceivable",
-      contoh: "Teks alternatif gambar, caption media, struktur konten yang jelas.",
-      tujuan: "Informasi dapat diterima melalui cara yang sesuai dengan kebutuhan pengguna."
-    },
-    {
-      prinsip: "Operable",
-      contoh: "Navigasi keyboard, indikator fokus, tombol dan tautan yang dapat digunakan.",
-      tujuan: "Fungsi website dapat dioperasikan tanpa bergantung pada mouse."
-    },
-    {
-      prinsip: "Understandable",
-      contoh: "Bahasa sederhana, heading terstruktur, label form, navigasi konsisten.",
-      tujuan: "Informasi dan cara menggunakan website mudah dipahami."
-    },
-    {
-      prinsip: "Robust",
-      contoh: "HTML sesuai standar, penggunaan ARIA secara tepat, pengujian dengan teknologi bantu.",
-      tujuan: "Konten dapat ditafsirkan oleh berbagai browser dan assistive technology."
-    }
-  ],
-  tantangan: [
-    {
-      judul: "Kompleksitas teknis",
-      isi: "Materi menggabungkan banyak aspek teknis HTML, CSS, JavaScript, dan teknologi bantu."
-    },
-    {
-      judul: "Keterbatasan waktu",
-      isi: "Waktu pembelajaran perlu dibagi dengan materi pengembangan web lainnya."
-    },
-    {
-      judul: "Keterbatasan sumber daya",
-      isi: "Praktik dan pengujian membutuhkan alat serta kesempatan untuk mencoba teknologi bantu."
-    },
-    {
-      judul: "Kurangnya kesadaran",
-      isi: "Aksesibilitas dapat terlewat apabila pengembang belum memahami pentingnya kebutuhan pengguna yang beragam."
-    }
-  ],
-  kesimpulan: [
-    "Penerapan aksesibilitas perlu dilakukan sejak proses perancangan website. Penggunaan semantic HTML, CSS yang mendukung tampilan responsif dan fokus, serta JavaScript dan ARIA secara tepat dapat membantu membangun antarmuka yang lebih mudah digunakan.",
-    "Namun, penulisan kode saja belum cukup. Website juga perlu diuji menggunakan alat pemeriksaan aksesibilitas dan, jika memungkinkan, melibatkan pengguna penyandang disabilitas agar hambatan nyata dapat ditemukan."
-  ],
-  hubunganDenganProject: [
-    {
-      judul: "Struktur semantic",
-      isi: "Menggunakan elemen seperti header, nav, main, section, article, dan footer untuk memberi struktur halaman."
-    },
-    {
-      judul: "Navigasi yang jelas",
-      isi: "Menyediakan tautan dan tombol dengan label yang menjelaskan tujuan halaman."
-    },
-    {
-      judul: "Form yang berlabel",
-      isi: "Memberikan label pada input agar tujuan setiap kolom lebih mudah dikenali."
-    },
-    {
-      judul: "Fokus dan responsif",
-      isi: "Menyediakan indikator fokus keyboard serta tata letak yang menyesuaikan ukuran layar."
-    }
-  ],
-  catatanProject:
-    "Catatan: penerapan beberapa praktik tersebut belum berarti website otomatis 100% aksesibel. Pengujian lanjutan tetap diperlukan."
 });
 
 // ---------------------------------------------------------------------------
-// Pengambil data
+// Pengambil data per sumber konteks
 // ---------------------------------------------------------------------------
 
+/**
+ * Mengambil daftar 4 prinsip POUR (Perceivable, Operable, Understandable, Robust)
+ * dari `models/prinsipModel.js` dan menyaring field yang relevan untuk prompt.
+ *
+ * @returns {Array<{ huruf: string, nama: string, deskripsi: string, contoh: string }>}
+ */
 function getPrinsip() {
   return PrinsipModel.getAll().map((item) => ({
     huruf: item.huruf,
@@ -150,13 +67,28 @@ function getPrinsip() {
   }));
 }
 
+/**
+ * Mengambil ringkasan artikel ilmiah Daniel Dang (CITRENZ 2023) yang juga
+ * ditampilkan pada halaman `/ulasan` dari `models/jurnalModel.js`.
+ *
+ * @returns {ReturnType<typeof JurnalModel.getRingkasan>}
+ */
 function getRingkasanJurnal() {
-  return RINGKASAN_JURNAL;
+  return JurnalModel.getRingkasan();
 }
 
-function formatHarga(nilai) {
+/**
+ * Mengonversi nilai harga produk menjadi angka aman beserta teks Rupiah terformat.
+ * Mengembalikan status `"tidak tersedia"` bila nilai dari database bukan angka valid.
+ *
+ * @param {number|string} nilai
+ * @returns {{ harga: number|null, hargaTeks: string }}
+ */
+function formatHargaProduk(nilai) {
   const angka = Number(nilai);
-  if (!Number.isFinite(angka)) return { harga: null, hargaTeks: "tidak tersedia" };
+  if (!Number.isFinite(angka)) {
+    return { harga: null, hargaTeks: "tidak tersedia" };
+  }
   return {
     harga: angka,
     hargaTeks: formatRupiah(angka)
@@ -164,8 +96,11 @@ function formatHarga(nilai) {
 }
 
 /**
- * Mengambil produk lewat Produk.findAll(). Bila database gagal, TIDAK melempar error:
- * hasilnya status "tidak_tersedia" agar chat tetap berjalan dan model tidak menebak produk.
+ * Mengambil daftar produk katalog dari database lewat `Produk.findAll()`.
+ *
+ * Fail-safe: apabila query database gagal, fungsi TIDAK melempar error ke controller,
+ * melainkan mengembalikan `status: "tidak_tersedia"` agar AI Assistant tetap bisa
+ * menjawab pertanyaan aksesibilitas/jurnal sambil jujur menolak menebak harga produk.
  *
  * @param {{ produkModel?: { findAll: Function } }} [opsi]
  * @returns {Promise<{ status: "tersedia"|"kosong"|"tidak_tersedia", daftar: object[], terpotong: boolean }>}
@@ -175,7 +110,8 @@ async function getProduk({ produkModel = Produk } = {}) {
     const baris = await produkModel.findAll({
       attributes: ["id", "nama", "kategori", "harga", "deskripsi"],
       order: [["id", "ASC"]],
-      limit: MAX_PRODUK + 1 // +1 untuk mendeteksi daftar yang terpotong
+      // Ambil +1 baris sebagai penanda apakah jumlah produk melampaui MAX_PRODUK.
+      limit: MAX_PRODUK + 1
     });
 
     const semua = Array.isArray(baris) ? baris.map(toPlainProduk) : [];
@@ -185,22 +121,29 @@ async function getProduk({ produkModel = Produk } = {}) {
       id: Number.isInteger(Number(item.id)) ? Number(item.id) : null,
       nama: sanitizeUntrustedText(item.nama, { maxLength: BATAS_PANJANG.nama }),
       kategori: sanitizeUntrustedText(item.kategori, { maxLength: BATAS_PANJANG.kategori }),
-      ...formatHarga(item.harga),
+      ...formatHargaProduk(item.harga),
       deskripsi: sanitizeUntrustedText(item.deskripsi, { maxLength: BATAS_PANJANG.deskripsi })
     }));
 
     return { status: daftar.length ? "tersedia" : "kosong", daftar, terpotong };
   } catch (error) {
-    // Hanya pesan error yang dicatat; isi konteks dan kredensial tidak ikut dicatat.
+    // Hanya mencatat pesan error singkat; isi katalog dan kredensial tidak dicatat.
     console.error("[CHAT-CONTEXT] Gagal mengambil produk:", error.message);
+    appLogger.recordOnly("ERROR", "CHAT-CONTEXT", `Gagal mengambil produk: ${error.message}`);
     return { status: "tidak_tersedia", daftar: [], terpotong: false };
   }
 }
 
 // ---------------------------------------------------------------------------
-// Pemformat teks konteks
+// Pemformat teks konteks menjadi blok <data_...>
 // ---------------------------------------------------------------------------
 
+/**
+ * Memformat daftar prinsip POUR menjadi blok teks `<data_prinsip_pour>`.
+ *
+ * @param {Array<{ huruf: string, nama: string, deskripsi: string, contoh: string }>} prinsip
+ * @returns {string}
+ */
 function formatPrinsip(prinsip) {
   const baris = prinsip.map(
     (item) => `- ${item.huruf} — ${item.nama}: ${item.deskripsi} (contoh: ${item.contoh})`
@@ -208,9 +151,15 @@ function formatPrinsip(prinsip) {
   return ["<data_prinsip_pour>", ...baris, "</data_prinsip_pour>"].join("\n");
 }
 
+/**
+ * Memformat objek ringkasan jurnal dari `models/jurnalModel.js` menjadi blok `<data_jurnal>`.
+ *
+ * @param {ReturnType<typeof JurnalModel.getRingkasan>} jurnal
+ * @returns {string}
+ */
 function formatJurnal(jurnal) {
   const baris = [
-    '<data_jurnal sumber="halaman /ulasan">',
+    '<data_jurnal sumber="models/jurnalModel.js (halaman /ulasan)">',
     `Judul: ${jurnal.judul}`,
     `Penulis: ${jurnal.penulis}`,
     `Publikasi: ${jurnal.publikasi}`,
@@ -245,6 +194,14 @@ function formatJurnal(jurnal) {
   return baris.join("\n");
 }
 
+/**
+ * Memformat daftar produk katalog menjadi blok `<data_produk>` sesuai status database.
+ * Status `kosong` dan `tidak_tersedia` ditulis eksplisit agar model tidak berhalusinasi.
+ *
+ * @param {object[]} produk
+ * @param {{ produkStatus: string, produkTerpotong?: boolean }} metadata
+ * @returns {string}
+ */
 function formatProduk(produk, metadata) {
   const status = metadata.produkStatus;
 
@@ -275,14 +232,22 @@ function formatProduk(produk, metadata) {
 }
 
 /**
+ * Menggabungkan blok teks prinsip POUR, ringkasan jurnal, dan katalog produk
+ * menjadi satu string konteks siap pakai.
+ *
  * @param {{ prinsip: object[], jurnal: object, produk: object[] }} data
  * @param {{ produkStatus: string, produkTerpotong?: boolean }} metadata
  * @returns {string}
  */
 function formatContextForPrompt(data, metadata) {
-  return [formatPrinsip(data.prinsip), formatJurnal(data.jurnal), formatProduk(data.produk, metadata)].join("\n\n");
+  return [
+    formatPrinsip(data.prinsip),
+    formatJurnal(data.jurnal),
+    formatProduk(data.produk, metadata)
+  ].join("\n\n");
 }
 
+// Instruksi sistem dasar yang membatasi peran AI, menjaga keamanan, dan mencegah halusinasi.
 const ATURAN_SISTEM = [
   'Kamu adalah AI Accessibility Assistant pada website "Catatan Aksesibilitas Web".',
   "",
@@ -303,6 +268,12 @@ const ATURAN_SISTEM = [
   "- Jangan menyatakan bahwa website ini 100% aksesibel."
 ].join("\n");
 
+/**
+ * Menggabungkan aturan sistem pengembang dengan teks data referensi untuk `config.systemInstruction`.
+ *
+ * @param {string} teksKonteks
+ * @returns {string}
+ */
 function buildSystemInstruction(teksKonteks) {
   return `${ATURAN_SISTEM}\n\nDATA REFERENSI\n\n${teksKonteks}`;
 }
@@ -312,8 +283,25 @@ function buildSystemInstruction(teksKonteks) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Membangun objek konteks lengkap untuk satu request `POST /api/chat`.
+ *
  * @param {{ produkModel?: { findAll: Function }, now?: Date }} [opsi]
- *   produkModel dan now dapat diganti untuk pengujian; default memakai Produk dan waktu sekarang.
+ *   `produkModel` dan `now` dapat di-inject untuk unit testing; default memakai
+ *   model Sequelize `Produk` dan waktu server saat ini.
+ * @returns {Promise<{
+ *   data: { prinsip: object[], jurnal: object, produk: object[] },
+ *   teks: string,
+ *   systemInstruction: string,
+ *   metadata: {
+ *     dibuatPada: string,
+ *     sumber: { prinsip: string, jurnal: string, produk: string },
+ *     jumlahPrinsip: number,
+ *     jumlahProduk: number,
+ *     produkStatus: string,
+ *     produkTerpotong: boolean,
+ *     peringatan: string[]
+ *   }
+ * }>}
  */
 async function buildChatContext({ produkModel = Produk, now = new Date() } = {}) {
   const prinsip = getPrinsip();
@@ -337,6 +325,12 @@ async function buildChatContext({ produkModel = Produk, now = new Date() } = {})
 
   const teks = formatContextForPrompt(data, metadata);
   const systemInstruction = buildSystemInstruction(teks);
+
+  appLogger.recordOnly(
+    "INFO",
+    "CHAT-CONTEXT",
+    `Konteks siap (prinsip=${prinsip.length}, produk=${hasilProduk.daftar.length}, status=${hasilProduk.status})`
+  );
 
   return { data, teks, systemInstruction, metadata };
 }

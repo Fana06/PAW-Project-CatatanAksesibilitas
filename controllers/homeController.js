@@ -1,5 +1,10 @@
+/**
+ * Controller halaman publik utama (`/` dan `/ulasan`).
+ */
+
 const produkService = require("../services/produkService");
 const PrinsipModel = require("../models/prinsipModel");
+const JurnalModel = require("../models/jurnalModel");
 const config = require("../config");
 const anggota = require("../utils/dataTim");
 
@@ -24,6 +29,7 @@ exports.ulasan = (req, res) => {
     judul: `${config.appName} | Ulasan Jurnal`,
     activePage: "review",
     prinsip: PrinsipModel.getAll(),
+    jurnal: JurnalModel.getRingkasan(),
     anggota
   });
 };
