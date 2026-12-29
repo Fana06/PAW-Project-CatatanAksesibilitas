@@ -12,6 +12,7 @@ module.exports = {
   port: Number(process.env.PORT) || 3000,
   logDir: path.join(__dirname, "..", "logs"),
   logFile: "requests.log",
+  requestJsonLogFile: "requests.jsonl",
   appLogFile: "app.log"
 };
 

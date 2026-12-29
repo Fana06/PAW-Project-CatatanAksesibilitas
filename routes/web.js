@@ -2,9 +2,14 @@ const express = require("express");
 const homeController = require("../controllers/homeController");
 const produkController = require("../controllers/produkController");
 const assistantController = require("../controllers/assistantController");
+const monitoringController = require("../controllers/monitoringController");
 const requireAdmin = require("../middlewares/requireAdmin");
 
 const router = express.Router();
+
+// Endpoint monitoring kesehatan & kesiapan server
+router.get("/health", monitoringController.health);
+router.get("/ready", monitoringController.ready);
 
 // Halaman utama
 router.get("/", homeController.index);

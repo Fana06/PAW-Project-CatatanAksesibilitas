@@ -47,7 +47,7 @@ app.use(logger);
 app.use(routes);
 
 app.use((req, res) => {
-  appLogger.warn("HTTP", `404 Tidak ditemukan: ${req.method} ${req.originalUrl}`);
+  appLogger.warn("HTTP", `[${req.requestId || "-"}] 404 Tidak ditemukan: ${req.method} ${req.originalUrl}`);
   if (req.originalUrl.startsWith("/api")) {
     return res.status(404).json({ sukses: false, pesan: "Endpoint tidak ditemukan." });
   }
@@ -56,7 +56,7 @@ app.use((req, res) => {
 
 app.use((error, req, res, next) => {
   const detail = error && error.message ? error.message : String(error ?? "Unknown error");
-  appLogger.error("ERROR", `500 pada ${req.method} ${req.originalUrl}: ${detail}`);
+  appLogger.error("ERROR", `[${req.requestId || "-"}] 500 pada ${req.method} ${req.originalUrl}: ${detail}`);
   if (req.originalUrl.startsWith("/api")) {
     return res.status(500).json({ sukses: false, pesan: "Terjadi kesalahan pada server." });
   }
