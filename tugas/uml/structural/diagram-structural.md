@@ -1,5 +1,12 @@
 # Diagram Structural — PAW Project: Catatan Aksesibilitas Web
 
+Diagram ini menggambarkan struktur statis modul, ketergantungan antarfolder, arsitektur komponen, dan lingkungan deployment pada proyek **Catatan Aksesibilitas Web** (`PAW-Project-CatatanAksesibilitas`), termasuk lapisan keamanan (`helmet`, *session*, *CSRF*), komponen visual Status API, dan integrasi Google Gemini API (`models.generateContent`).
+
+Semua diagram ditulis dengan Mermaid. Buka di GitHub, VS Code (ekstensi Markdown Preview Mermaid), atau https://mermaid.live.
+
+## S1. Class diagram
+
+Representasi modul aplikasi (model, konfigurasi, route, controller, middleware, service, utility) beserta relasi ketergantungannya.
 Diagram ini menggambarkan struktur statis modul, ketergantungan antarfolder, arsitektur komponen, dan lingkungan deployment pada proyek **Catatan Aksesibilitas Web** (`PAW-Project-CatatanAksesibilitas`), termasuk lapisan keamanan (`helmet`, *session*, `requireAdmin`, *CSRF*), komponen visual Status API, integrasi **Google Gemini API** (`models.generateContent`), integrasi **Telegram Bot API** (`CA-Bot`), dan utilitas terpusat di `utils/`.
 
 Semua diagram ditulis dengan Mermaid dan disimpan bersama dokumentasi tugas di `tugas/uml/`.
@@ -41,6 +48,11 @@ class PrinsipModel {
   +getAll() Array
 }
 
+class GeminiConfig {
+  +string GEMINI_MODEL
+  +getGeminiClient() GoogleGenAI
+}
+
 class JurnalModel {
   +getRingkasan() Object
 }
@@ -77,6 +89,18 @@ class WebRoutes {
   +router Router
 }
 
+class ApiController {
+  +status(req, res)
+  +produk(req, res)
+  +detailProduk(req, res)
+  +tambahProduk(req, res)
+  +ubahProduk(req, res)
+  +hapusProduk(req, res)
+  -parseId(value) Number
+}
+
+class ChatController {
+  +chat(req, res)
 class AdminController {
   +loginPage(req, res)
   +login(req, res, next) Promise
@@ -99,6 +123,7 @@ class ChatController {
 }
 
 class HomeController {
+  +index(req, res, next)
   +index(req, res, next) Promise
   +ulasan(req, res)
 }
@@ -123,6 +148,7 @@ class SessionMiddleware {
 
 class CsrfMiddleware {
   +exposeSecurityLocals(req, res, next)
+  +verifyCsrf(req, res, next)
   +csrfProtection(req, res, next)
 }
 
@@ -170,6 +196,7 @@ class ChatContextService {
 class GeminiService {
   +generateReply(params) Promise
   -getStatusCode(error) Number
+  -redactSecrets(value) String
   -isTimeoutError(error) Boolean
   -getPublicErrorMessage(status) String
 }
@@ -217,6 +244,35 @@ class DataTim {
   +anggota Array
 }
 
+SessionMiddleware --> CsrfMiddleware : simpan token sesi
+CsrfMiddleware --> RoutesIndex : proteksi request tulis
+RoutesIndex --> WebRoutes : mount /
+RoutesIndex --> ApiRoutes : mount /api
+RoutesIndex --> ChatRoutes : mount /api/chat
+WebRoutes --> HomeController : render beranda dan ulasan
+WebRoutes --> ProdukController : render halaman produk
+WebRoutes --> AssistantController : render /assistant
+ApiRoutes --> ApiController : handler CRUD dan status API
+ChatRoutes --> ValidateChatMiddleware : validasi body
+ChatRoutes --> ChatController : handler POST /api/chat
+ApiController --> Produk : query CRUD Sequelize
+ApiController --> ValidateProduk : validasi input produk
+HomeController --> Produk : ambil 3 produk
+HomeController --> PrinsipModel : ambil prinsip POUR
+HomeController --> DataTim : data tim
+ProdukController --> DataTim : data tim
+AssistantController --> DataTim : data tim
+ChatController --> ChatGuardrail : evaluasi dan redaksi
+ChatController --> ChatContextService : susun systemInstruction
+ChatController --> GeminiService : generateReply
+ChatContextService --> Produk : ambil katalog produk
+ChatContextService --> PrinsipModel : ambil prinsip POUR
+ChatContextService --> ChatGuardrail : sanitizeUntrustedText
+ChatGuardrail --> ChatConstants : batas panjang pesan
+ValidateChatMiddleware --> ChatConstants : batas panjang pesan
+GeminiService --> GeminiConfig : inisialisasi client dan model
+GeminiService ..> GeminiServiceError : throws
+LoggerMiddleware --> FormatUtil : timestamp ISO
 RootIndex --> AppServer : delegasi startServer
 AppServer --> RoutesIndex : mount router
 AppServer --> TelegramService : start/stop polling
@@ -283,11 +339,30 @@ AppLoggerUtil --> FormatUtil : timestamp ISO
 
 ## S2. Component diagram
 
+Hubungan antara browser (EJS + kartu Status API + aset statis), lapisan Express dan middleware keamanan, service AI, database PostgreSQL, layanan eksternal Gemini API, serta suite pengujian Vitest.
 Hubungan antara browser (EJS + kartu Status API + aset statis), lapisan Express dan middleware keamanan, service bisnis & AI, Telegram Bot API, database PostgreSQL, serta suite pengujian Vitest.
 
 ```mermaid
 flowchart LR
   subgraph BROWSER["Browser (Klien)"]
+    EJS["Halaman HTML hasil render EJS (/, /ulasan, /produk, /assistant + partials/statusApiCard)"]
+    PUBJS["public/js/ (home.js, statusApi.js, assistant.js — Fetch API ke /api/status, /api/produk, /api/chat)"]
+  end
+
+  subgraph SERVER["Server Node.js + Express 4 (CommonJS)"]
+    APP["app.js (helmet CSP, json, urlencoded, static, error 404/500)"]
+    SEC["middlewares: logger.js, session.js, csrf.js"]
+    RI["routes/index.js"]
+    RW["routes/web.js"]
+    RA["routes/api.js"]
+    RC["routes/chat.js + middlewares/validatechat.js"]
+    CW["controllers: home, produk, assistant"]
+    CA["controllers/apiController.js"]
+    CC["controllers/chatController.js"]
+    SVC["services: chatGuardrail, chatContextService, geminiService"]
+    UTL["utils: validateProduk, chatConstants, format, dataTim"]
+    MOD["models: index, produkModel, prinsipModel"]
+    CFG["config/ (index, database, gemini)"]
     EJS["Halaman HTML hasil render EJS (/, /ulasan, /produk, /admin/login, /assistant + partials/statusApiCard)"]
     PUBJS["public/js/ (home.js, statusApi.js, produk.js, assistant.js)"]
   end
@@ -305,6 +380,17 @@ flowchart LR
 
   subgraph STORAGE["Penyimpanan Lokal & Basis Data"]
     PG[("PostgreSQL: a11ylab_db (tabel produk)")]
+    LOGFILE["logs/requests.log"]
+  end
+
+  subgraph EXT["Layanan AI Eksternal"]
+    GEM["Google Gemini API (@google/genai — gemini-3.1-flash-lite)"]
+  end
+
+  subgraph TESTS["Pengujian Otomatis (Vitest + Supertest)"]
+    TU["tests/unit/ (utils, services, controllers)"]
+    TI["tests/integration/ (status, produk, chat)"]
+    TF["tests/fixtures/ & tests/setup/"]
     LOGFILE["logs/requests.log & logs/app.log"]
   end
 
@@ -321,6 +407,18 @@ flowchart LR
   end
 
   EJS --> PUBJS
+  PUBJS -- "HTTP /api/* + CSRF Token" --> APP
+  EJS -- "HTTP GET web" --> APP
+  APP --> SEC --> RI
+  SEC -. "appendFile" .-> LOGFILE
+  RI --> RW --> CW
+  RI --> RA --> CA
+  RI --> RC --> CC
+  CW --> MOD
+  CW --> UTL
+  CA --> MOD
+  CA --> UTL
+  CC --> SVC
   PUBJS -- "HTTP /api/* + CSRF Token" --> ENTRY
   EJS -- "HTTP GET/POST Web & Admin" --> ENTRY
   ENTRY --> SEC --> ROUTES --> CTRL
@@ -334,6 +432,11 @@ flowchart LR
   SVC --> CFG
   MOD --> CFG --> PG
   SVC -. "HTTPS models.generateContent" .-> GEM
+  TI -- "Supertest HTTP" --> APP
+  TU --> UTL
+  TU --> SVC
+  TU --> CC
+  TU --> CA
   SVC -. "HTTPS Long Polling & sendMessage" .-> TG
   TI -- "Supertest HTTP" --> ENTRY
   TU --> UTL
@@ -347,11 +450,26 @@ flowchart LR
 
 ## S3. Package diagram
 
+Pembagian folder utama di root proyek `PAW-Project-CatatanAksesibilitas` dan arah ketergantungan antarfolder.
 Pembagian folder utama di root proyek `PAW-Project-CatatanAksesibilitas` (termasuk penyatuan `uml/` ke dalam folder `tugas/` dan penghapusan dummy data `seeders/`).
 
 ```mermaid
 flowchart TB
   subgraph PVIEW["views/ & public/"]
+    V1["EJS templates (index, ulasan, produk/*, assistant, partials/statusApiCard)"]
+    V2["CSS & JS frontend (public/css/, public/js/home.js, statusApi.js, assistant.js)"]
+  end
+
+  subgraph PROUTE["routes/"]
+    R1["index.js, web.js, api.js, chat.js"]
+  end
+
+  subgraph PMW["middlewares/"]
+    M1["logger.js, session.js, csrf.js, validatechat.js"]
+  end
+
+  subgraph PCTRL["controllers/"]
+    C1["homeController.js, produkController.js, assistantController.js"]
     V1["EJS templates (index, ulasan, produk/*, admin/login, assistant, partials/*)"]
     V2["CSS & JS frontend (public/css/, public/js/)"]
   end
@@ -370,6 +488,23 @@ flowchart TB
   end
 
   subgraph PSVC["services/"]
+    S1["chatGuardrail.js, chatContextService.js, geminiService.js"]
+  end
+
+  subgraph PMOD["models/ & config/"]
+    D1["index.js, produkModel.js, prinsipModel.js"]
+    D2["config/index.js, config/database.js, config/gemini.js"]
+  end
+
+  subgraph PUTIL["utils/ & logs/"]
+    U1["validateProduk.js, chatConstants.js, format.js, dataTim.js"]
+    U2["logs/requests.log"]
+  end
+
+  subgraph PDOC["tests/, tugas/, & uml/"]
+    T1["tests/: unit/, integration/, fixtures/, setup/"]
+    T2["vitest.config.js, tugas/week11-tugas.md, tugas/week13-tugas.md"]
+    T3["uml/behavior/, uml/structural/"]
     S1["produkService.js, chatGuardrail.js, chatContextService.js, geminiService.js, telegramService.js"]
   end
 
@@ -407,6 +542,18 @@ flowchart TB
 
 ## S4. Deployment diagram
 
+Lingkungan eksekusi lokal untuk aplikasi, basis data PostgreSQL, integrasi Gemini API, dan runner pengujian Vitest.
+
+```mermaid
+flowchart LR
+  subgraph N1["Perangkat Klien (Browser)"]
+    BR["Web Browser mengakses http://localhost:3000 (EJS, Status API UI, /assistant)"]
+  end
+
+  subgraph N2["Server Pengembangan Lokal (Windows / Node.js)"]
+    NODE["Node.js + Express 4 (app.js, Helmet, Session, CSRF, port 3000)"]
+    ENV[".env lokal (DB config, GEMINI_API_KEY, GEMINI_MODEL, CHAT_STRICT_TOPIC — di-ignore Git)"]
+    LOGS["logs/requests.log"]
 Lingkungan eksekusi lokal untuk aplikasi, basis data PostgreSQL, integrasi Gemini API, Telegram Bot API, dan runner pengujian Vitest.
 
 ```mermaid
@@ -427,6 +574,7 @@ flowchart LR
   end
 
   subgraph N4["Layanan Cloud Eksternal"]
+    GEMINI["Google Gemini API via SDK @google/genai (models.generateContent / HTTPS)"]
     GEMINI["Google Gemini API via SDK @google/genai (gemini-3.5-flash-lite)"]
     TGAPI["Telegram Bot API (api.telegram.org — Long Polling & sendMessage)"]
   end
@@ -437,6 +585,11 @@ flowchart LR
   end
 
   BR -- "HTTP :3000 (EJS, JSON & CSRF)" --> NODE
+  NODE -- "Sequelize ORM / TCP :5432" --> PG
+  NODE -. "membaca" .-> ENV
+  NODE -. "menulis log" .-> LOGS
+  NODE -- "HTTPS (API Key backend + log latency/token)" --> GEMINI
+  VITEST -- "import app.js + mock Produk & Gemini" --> NODE
   TGC -- "Perintah & Notifikasi Bot" --> TGAPI
   NODE -- "Sequelize ORM / TCP :5432" --> PG
   NODE -. "membaca" .-> ENV
@@ -450,6 +603,9 @@ flowchart LR
 ## Catatan
 
 - Modul JavaScript pada proyek ini memakai pola CommonJS (`module.exports`), sehingga *Class diagram* (S1) merepresentasikan modul dan fungsi ekspornya sebagai unit struktural (beserta `GeminiServiceError` yang merupakan kelas error eksplisit).
+- Lapisan keamanan aktif (`helmet` dengan CSP di `app.js`, `middlewares/session.js`, dan `middlewares/csrf.js`) serta `utils/chatConstants.js` telah dipetakan langsung ke diagram S1–S4 sesuai kode aktual.
+- Pemanggilan layanan AI pada `services/geminiService.js` menggunakan metode standar `client.models.generateContent()` dari SDK `@google/genai` (model `gemini-3.1-flash-lite`) dengan pencatatan *latency* dan `usageMetadata` token serta saklar simulasi error `GEMINI_SIMULATE_429` untuk pengujian Week 13.
+- Komponen UI Status API (`views/partials/statusApiCard.ejs` dan `public/js/statusApi.js`) memanggil `GET /api/status` melalui skrip eksternal agar kompatibel dengan kebijakan CSP dari `helmet` dan tetap mempertahankan kontrak JSON endpoint.
 - Folder `uml/` telah disatukan ke dalam `tugas/uml/`, sementara data *dummy* / skrip `seeders/seed.js` telah dihapus dari repository.
 - Seluruh sumber ringkasan jurnal dipusatkan di `models/jurnalModel.js` agar halaman `/ulasan` dan konteks AI Assistant (`services/chatContextService.js`) memakai satu sumber data yang konsisten.
 - Utilitas bersama (`utils/format.js`, `utils/redactSecrets.js`, `utils/logger.js`, `utils/validateProduk.js`, `utils/chatConstants.js`, `utils/dataTim.js`) digunakan lintas controller, middleware, dan service untuk menghindari duplikasi logika.
