@@ -6,9 +6,9 @@
   <section class="page-hero">
     <div class="container page-hero-inner">
       <p class="eyebrow">Ulasan artikel ilmiah</p>
-      <h1>Using Blended HTML-CSS-JS Semantic to Implement Web Accessibility Principles</h1>
+      <h1><%= jurnal.judul %></h1>
       <p>
-        Ulasan jurnal Daniel Dang mengenai penerapan prinsip aksesibilitas web
+        Ulasan jurnal <%= jurnal.penulis %> mengenai penerapan prinsip aksesibilitas web
         melalui penggunaan HTML, CSS, dan JavaScript semantic.
       </p>
       <div class="action-row">
@@ -31,57 +31,38 @@
           <h3>Identitas jurnal</h3>
           <dl>
             <dt>Judul</dt>
-            <dd>Using Blended HTML-CSS-JS Semantic to Implement Web Accessibility Principles</dd>
+            <dd><%= jurnal.judul %></dd>
             <dt>Penulis</dt>
-            <dd>Daniel Dang</dd>
+            <dd><%= jurnal.penulis %></dd>
             <dt>Publikasi</dt>
-            <dd>Proceedings: CITRENZ 2023</dd>
+            <dd><%= jurnal.publikasi %></dd>
             <dt>Halaman</dt>
-            <dd>70–77</dd>
+            <dd><%= jurnal.halaman %></dd>
             <dt>DOI</dt>
-            <dd><a href="https://doi.org/10.34074/proc.240110" target="_blank" rel="noopener">10.34074/proc.240110</a></dd>
+            <dd><a href="<%= jurnal.urlDoi %>" target="_blank" rel="noopener"><%= jurnal.doi %></a></dd>
           </dl>
         </aside>
 
         <article class="content-card journal-summary">
           <h3>Gambaran umum</h3>
-          <p>
-            Artikel ini membahas pentingnya <em>web accessibility</em>, yaitu
-            upaya mengurangi hambatan agar informasi dan fitur website dapat
-            digunakan oleh lebih banyak orang. Hambatan tersebut tidak hanya
-            berkaitan dengan disabilitas fisik, tetapi juga dapat muncul karena
-            kondisi sementara atau situasional serta keterbatasan sosial-ekonomi.
-          </p>
-          <p>
-            Penulis mengangkat tantangan dalam mengajarkan aksesibilitas web
-            kepada mahasiswa dan menjelaskan bagaimana HTML, CSS, serta
-            JavaScript yang digunakan secara tepat dapat membantu menerapkan
-            empat prinsip aksesibilitas, yaitu Perceivable, Operable,
-            Understandable, dan Robust (POUR).
-          </p>
+          <% jurnal.gambaranUmum.forEach(function (paragraf) { %>
+            <p><%= paragraf %></p>
+          <% }); %>
           <div class="summary-callout">
             <strong>Inti jurnal</strong>
-            <p>Aksesibilitas bukan hanya membuat website terlihat baik, tetapi memastikan informasi dan fungsi website dapat dipahami serta digunakan oleh beragam pengguna.</p>
+            <p><%= jurnal.intiJurnal %></p>
           </div>
         </article>
       </div>
 
       <div class="focus-grid">
-        <article class="content-card">
-          <span class="focus-number">01</span>
-          <h3>Prinsip aksesibilitas</h3>
-          <p>Menjelaskan empat prinsip POUR sebagai dasar dalam membangun website yang aksesibel.</p>
-        </article>
-        <article class="content-card">
-          <span class="focus-number">02</span>
-          <h3>Tantangan pembelajaran</h3>
-          <p>Membahas kesulitan mengajarkan aksesibilitas web kepada mahasiswa tingkat sarjana.</p>
-        </article>
-        <article class="content-card">
-          <span class="focus-number">03</span>
-          <h3>Penerapan teknologi</h3>
-          <p>Menjelaskan pemanfaatan semantic HTML, CSS, dan JavaScript untuk mendukung aksesibilitas.</p>
-        </article>
+        <% jurnal.fokusPembahasan.forEach(function (fokus, idx) { %>
+          <article class="content-card">
+            <span class="focus-number"><%= String(idx + 1).padStart(2, "0") %></span>
+            <h3><%= fokus.judul %></h3>
+            <p><%= fokus.isi %></p>
+          </article>
+        <% }); %>
       </div>
     </div>
   </section>
@@ -114,26 +95,13 @@
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <th scope="row">Perceivable</th>
-              <td>Teks alternatif gambar, caption media, struktur konten yang jelas.</td>
-              <td>Informasi dapat diterima melalui cara yang sesuai dengan kebutuhan pengguna.</td>
-            </tr>
-            <tr>
-              <th scope="row">Operable</th>
-              <td>Navigasi keyboard, indikator fokus, tombol dan tautan yang dapat digunakan.</td>
-              <td>Fungsi website dapat dioperasikan tanpa bergantung pada mouse.</td>
-            </tr>
-            <tr>
-              <th scope="row">Understandable</th>
-              <td>Bahasa sederhana, heading terstruktur, label form, navigasi konsisten.</td>
-              <td>Informasi dan cara menggunakan website mudah dipahami.</td>
-            </tr>
-            <tr>
-              <th scope="row">Robust</th>
-              <td>HTML sesuai standar, penggunaan ARIA secara tepat, pengujian dengan teknologi bantu.</td>
-              <td>Konten dapat ditafsirkan oleh berbagai browser dan assistive technology.</td>
-            </tr>
+            <% jurnal.penerapanPour.forEach(function (baris) { %>
+              <tr>
+                <th scope="row"><%= baris.prinsip %></th>
+                <td><%= baris.contoh %></td>
+                <td><%= baris.tujuan %></td>
+              </tr>
+            <% }); %>
           </tbody>
         </table>
       </div>
@@ -148,10 +116,9 @@
         <p>Artikel juga membahas beberapa hambatan yang dapat ditemui dalam proses pembelajaran aksesibilitas web.</p>
       </div>
       <div class="challenge-list">
-        <article><strong>Kompleksitas teknis</strong><p>Materi menggabungkan banyak aspek teknis HTML, CSS, JavaScript, dan teknologi bantu.</p></article>
-        <article><strong>Keterbatasan waktu</strong><p>Waktu pembelajaran perlu dibagi dengan materi pengembangan web lainnya.</p></article>
-        <article><strong>Keterbatasan sumber daya</strong><p>Praktik dan pengujian membutuhkan alat serta kesempatan untuk mencoba teknologi bantu.</p></article>
-        <article><strong>Kurangnya kesadaran</strong><p>Aksesibilitas dapat terlewat apabila pengembang belum memahami pentingnya kebutuhan pengguna yang beragam.</p></article>
+        <% jurnal.tantangan.forEach(function (item) { %>
+          <article><strong><%= item.judul %></strong><p><%= item.isi %></p></article>
+        <% }); %>
       </div>
     </div>
   </section>
@@ -163,18 +130,9 @@
         <h2>Kesimpulan jurnal</h2>
       </div>
       <article class="content-card conclusion-card">
-        <p>
-          Penerapan aksesibilitas perlu dilakukan sejak proses perancangan
-          website. Penggunaan semantic HTML, CSS yang mendukung tampilan
-          responsif dan fokus, serta JavaScript dan ARIA secara tepat dapat
-          membantu membangun antarmuka yang lebih mudah digunakan.
-        </p>
-        <p>
-          Namun, penulisan kode saja belum cukup. Website juga perlu diuji
-          menggunakan alat pemeriksaan aksesibilitas dan, jika memungkinkan,
-          melibatkan pengguna penyandang disabilitas agar hambatan nyata dapat
-          ditemukan.
-        </p>
+        <% jurnal.kesimpulan.forEach(function (paragraf) { %>
+          <p><%= paragraf %></p>
+        <% }); %>
       </article>
     </div>
   </section>
@@ -187,12 +145,11 @@
         <p>Project Catatan Aksesibilitas mengadaptasi beberapa praktik yang dibahas dalam artikel.</p>
       </div>
       <div class="implementation-grid">
-        <article class="content-card"><h3>Struktur semantic</h3><p>Menggunakan elemen seperti header, nav, main, section, article, dan footer untuk memberi struktur halaman.</p></article>
-        <article class="content-card"><h3>Navigasi yang jelas</h3><p>Menyediakan tautan dan tombol dengan label yang menjelaskan tujuan halaman.</p></article>
-        <article class="content-card"><h3>Form yang berlabel</h3><p>Memberikan label pada input agar tujuan setiap kolom lebih mudah dikenali.</p></article>
-        <article class="content-card"><h3>Fokus dan responsif</h3><p>Menyediakan indikator fokus keyboard serta tata letak yang menyesuaikan ukuran layar.</p></article>
+        <% jurnal.hubunganDenganProject.forEach(function (item) { %>
+          <article class="content-card"><h3><%= item.judul %></h3><p><%= item.isi %></p></article>
+        <% }); %>
       </div>
-      <p class="small-note mt-3">Catatan: penerapan beberapa praktik tersebut belum berarti website otomatis 100% aksesibel. Pengujian lanjutan tetap diperlukan.</p>
+      <p class="small-note mt-3"><%= jurnal.catatanProject %></p>
     </div>
   </section>
 
@@ -204,8 +161,8 @@
         <p>Gunakan sitasi berikut sebagai referensi utama ulasan.</p>
       </div>
       <div class="citation-box">
-        Dang, D. (2024). “Using Blended HTML-CSS-JS Semantic to Implement Web Accessibility Principles.” <em>Proceedings: CITRENZ 2023 Conference</em>, 70–77.
-        <a href="https://doi.org/10.34074/proc.240110" target="_blank" rel="noopener">https://doi.org/10.34074/proc.240110</a>
+        <%= jurnal.sitasi %>
+        <a href="<%= jurnal.urlDoi %>" target="_blank" rel="noopener"><%= jurnal.urlDoi %></a>
       </div>
     </div>
   </section>

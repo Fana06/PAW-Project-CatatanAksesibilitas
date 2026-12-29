@@ -20,7 +20,7 @@
 
       <p>
         Tanyakan berbagai hal seputar aksesibilitas website,
-        semantic HTML, CSS, JavaScript, dan prinsip POUR.
+        semantic HTML, CSS, JavaScript, ulasan jurnal, dan katalog produk.
       </p>
     </div>
 
@@ -36,10 +36,27 @@
           </p>
         </div>
 
-        <span class="assistant-status">
-          AI Assistant
-        </span>
+        <div class="assistant-header-actions">
+          <span class="assistant-status">
+            Gemini AI
+          </span>
+          <button
+            type="button"
+            id="clear-chat-button"
+            class="btn btn-outline-custom btn-small"
+          >
+            Reset Chat
+          </button>
+        </div>
 
+      </div>
+
+      <div class="assistant-prompts" aria-label="Contoh pertanyaan cepat">
+        <span class="assistant-prompts-label">Coba tanya:</span>
+        <button type="button" class="prompt-chip" data-prompt="Jelaskan secara singkat 4 prinsip POUR dalam aksesibilitas web.">Prinsip POUR</button>
+        <button type="button" class="prompt-chip" data-prompt="Apa perbedaan semantic HTML dan HTML biasa untuk aksesibilitas?">Semantic HTML</button>
+        <button type="button" class="prompt-chip" data-prompt="Apa saja produk yang tersedia di katalog website ini beserta harganya?">Produk Katalog</button>
+        <button type="button" class="prompt-chip" data-prompt="Apa inti pembahasan jurnal Daniel Dang di website ini?">Ringkasan Jurnal</button>
       </div>
 
       <div
@@ -52,15 +69,14 @@
         tabindex="0"
       >
 
-        <div class="message assistant-message">
+        <div class="message assistant-message" data-initial="true">
 
           <span class="message-label">
             AI Assistant
           </span>
 
           <div class="message-content">
-            Halo! Saya AI Accessibility Assistant.
-            Ada yang bisa saya bantu mengenai aksesibilitas website?
+            <p>Halo! Saya AI Accessibility Assistant. Ada yang bisa saya bantu mengenai aksesibilitas website, jurnal Daniel Dang, atau katalog produk?</p>
           </div>
 
         </div>
@@ -69,9 +85,14 @@
 
       <form id="assistant-form" class="assistant-form" novalidate>
 
-        <label for="message">
-          Tulis pertanyaan
-        </label>
+        <div class="assistant-label-row">
+          <label for="message">
+            Tulis pertanyaan
+          </label>
+          <span id="message-counter" class="assistant-counter">
+            0 / <%= maxMessageLength.toLocaleString("id-ID") %>
+          </span>
+        </div>
 
         <textarea
           id="message"
@@ -115,7 +136,7 @@
 
     <p class="assistant-note">
       Jawaban AI dapat mengandung kekeliruan.
-      Tetap periksa informasi teknis menggunakan dokumentasi resmi.
+      Tetap periksa informasi teknis menggunakan dokumentasi resmi W3C/WCAG.
     </p>
 
   </div>

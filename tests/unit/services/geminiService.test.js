@@ -1,7 +1,7 @@
 const geminiConfigPath = require.resolve("../../../config/gemini");
 const geminiServicePath = require.resolve("../../../services/geminiService");
 
-function loadGeminiServiceWithMock(mockGetGeminiClient) {
+function loadGeminiServiceWithMock(mockGetGeminiClient, fallbackModels = []) {
   delete require.cache[geminiServicePath];
   require.cache[geminiConfigPath] = {
     id: geminiConfigPath,
@@ -9,6 +9,7 @@ function loadGeminiServiceWithMock(mockGetGeminiClient) {
     loaded: true,
     exports: {
       GEMINI_MODEL: "gemini-test-model",
+      GEMINI_FALLBACK_MODELS: fallbackModels,
       getGeminiClient: mockGetGeminiClient
     }
   };
@@ -20,6 +21,7 @@ describe("Unit Test - geminiService", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    delete process.env.GEMINI_SIMULATE_429;
     delete require.cache[geminiServicePath];
     if (originalConfigCache) {
       require.cache[geminiConfigPath] = originalConfigCache;
@@ -53,9 +55,12 @@ describe("Unit Test - geminiService", () => {
 
   it("mengembalikan teks balasan yang sudah di-trim saat request berhasil", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
-    const mockCreate = vi.fn().mockResolvedValue({ output_text: "  WCAG adalah standar aksesibilitas.  " });
+    const mockGenerateContent = vi.fn().mockResolvedValue({
+      text: "  WCAG adalah standar aksesibilitas.  ",
+      usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 10, totalTokenCount: 30 }
+    });
     const { generateReply } = loadGeminiServiceWithMock(() => ({
-      interactions: { create: mockCreate }
+      models: { generateContent: mockGenerateContent }
     }));
 
     const reply = await generateReply({
@@ -64,10 +69,14 @@ describe("Unit Test - geminiService", () => {
     });
 
     expect(reply).toBe("WCAG adalah standar aksesibilitas.");
-    expect(mockCreate).toHaveBeenCalledWith({
+    expect(mockGenerateContent).toHaveBeenCalledWith({
       model: "gemini-test-model",
-      input: "Apa itu WCAG?",
-      system_instruction: "Instruksi sistem"
+      contents: "Apa itu WCAG?",
+      config: {
+        systemInstruction: "Instruksi sistem",
+        maxOutputTokens: 800,
+        temperature: 0.3
+      }
     });
   });
 
@@ -75,7 +84,7 @@ describe("Unit Test - geminiService", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { generateReply } = loadGeminiServiceWithMock(() => ({
-      interactions: { create: vi.fn().mockResolvedValue({ output_text: "   " }) }
+      models: { generateContent: vi.fn().mockResolvedValue({ text: "   " }) }
     }));
 
     await expect(
@@ -83,12 +92,37 @@ describe("Unit Test - geminiService", () => {
     ).rejects.toMatchObject({ statusCode: 502 });
   });
 
+  it("memetakan timeout SDK ke status 504 tanpa mencatat pesan atau instruksi", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const timeout = Object.assign(new Error("Request timeout"), {
+      name: "RequestTimeoutError"
+    });
+    const { generateReply } = loadGeminiServiceWithMock(() => ({
+      models: { generateContent: vi.fn().mockRejectedValue(timeout) }
+    }));
+
+    await expect(
+      generateReply({
+        message: "PERTANYAAN-RAHASIA",
+        systemInstruction: "INSTRUKSI-RAHASIA"
+      })
+    ).rejects.toMatchObject({
+      statusCode: 504,
+      publicMessage: expect.stringContaining("melewati batas waktu")
+    });
+
+    const errorLogs = JSON.stringify(console.error.mock.calls);
+    expect(errorLogs).not.toContain("PERTANYAAN-RAHASIA");
+    expect(errorLogs).not.toContain("INSTRUKSI-RAHASIA");
+  });
+
   it("memetakan error 429 ke status 429 dan error 401/500 ke status 502", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     const svc429 = loadGeminiServiceWithMock(() => ({
-      interactions: { create: vi.fn().mockRejectedValue({ status: 429, message: "Quota exceeded" }) }
+      models: { generateContent: vi.fn().mockRejectedValue({ status: 429, message: "Quota exceeded" }) }
     }));
     await expect(
       svc429.generateReply({ message: "WCAG", systemInstruction: "Sys" })
@@ -98,7 +132,7 @@ describe("Unit Test - geminiService", () => {
     });
 
     const svc401 = loadGeminiServiceWithMock(() => ({
-      interactions: { create: vi.fn().mockRejectedValue({ status: 401, message: "Unauthorized" }) }
+      models: { generateContent: vi.fn().mockRejectedValue({ status: 401, message: "Unauthorized" }) }
     }));
     await expect(
       svc401.generateReply({ message: "WCAG", systemInstruction: "Sys" })
@@ -106,5 +140,48 @@ describe("Unit Test - geminiService", () => {
       statusCode: 502,
       publicMessage: expect.stringContaining("API Key Gemini tidak valid")
     });
+  });
+
+  it.each([
+    [400, "Gemini menolak format request"],
+    [403, "API Key Gemini tidak valid"],
+    [404, "Model Gemini tidak ditemukan"]
+  ])("mempertahankan pesan aman untuk error Gemini %i", async (status, message) => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { generateReply } = loadGeminiServiceWithMock(() => ({
+      models: {
+        generateContent: vi.fn().mockRejectedValue({ status, message: "upstream detail" })
+      }
+    }));
+
+    await expect(
+      generateReply({ message: "WCAG", systemInstruction: "Instruksi" })
+    ).rejects.toMatchObject({
+      statusCode: 502,
+      publicMessage: expect.stringContaining(message)
+    });
+  });
+
+  it("beralih ke model fallback saat model utama mengembalikan 503", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const mockGenerateContent = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 503, message: "high demand" })
+      .mockResolvedValueOnce({ text: "Jawaban dari model cadangan." });
+
+    const { generateReply } = loadGeminiServiceWithMock(
+      () => ({ models: { generateContent: mockGenerateContent } }),
+      ["gemini-fallback-model"]
+    );
+
+    const reply = await generateReply({ message: "WCAG", systemInstruction: "Instruksi" });
+    expect(reply).toBe("Jawaban dari model cadangan.");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+    expect(mockGenerateContent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ model: "gemini-fallback-model" })
+    );
   });
 });

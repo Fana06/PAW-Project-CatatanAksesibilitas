@@ -1,14 +1,16 @@
-const Produk = require("../models/produkModel");
+/**
+ * Controller halaman publik utama (`/` dan `/ulasan`).
+ */
+
+const produkService = require("../services/produkService");
 const PrinsipModel = require("../models/prinsipModel");
+const JurnalModel = require("../models/jurnalModel");
 const config = require("../config");
 const anggota = require("../utils/dataTim");
 
 exports.index = async (req, res, next) => {
   try {
-    const produk = await Produk.findAll({
-      order: [["id", "ASC"]],
-      limit: 3
-    });
+    const produk = await produkService.listProduk({ limit: 3 });
 
     res.render("index", {
       judul: `${config.appName} | Beranda`,
@@ -27,6 +29,7 @@ exports.ulasan = (req, res) => {
     judul: `${config.appName} | Ulasan Jurnal`,
     activePage: "review",
     prinsip: PrinsipModel.getAll(),
+    jurnal: JurnalModel.getRingkasan(),
     anggota
   });
 };

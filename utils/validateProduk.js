@@ -1,3 +1,10 @@
+/**
+ * Validator dan normalisasi input produk (`utils/validateProduk.js`).
+ *
+ * Memastikan field wajib (`nama`, `kategori`, `harga`, `deskripsi`) bersih dari karakter
+ * kontrol berbahaya dan sesuai dengan batasan kolom database (`DECIMAL(12,2)`).
+ */
+
 const MAX_HARGA = 9999999999.99;
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
