@@ -11,7 +11,7 @@ Aplikasi web edukasi dan demonstrasi proyek mata kuliah **Pengembangan Aplikasi 
 - **Katalog & CRUD Produk (`/produk`):** Daftar produk pendukung aksesibilitas dengan fitur pencarian kata kunci dan filter kategori secara *real-time*. Operasi tambah (`/produk/tambah`), ubah (`/produk/:id/edit`), dan hapus dilindungi autentikasi admin + token CSRF.
 - **AI Accessibility Assistant (`/assistant`):** Asisten tanya jawab interaktif berbasis Google Gemini (`gemini-3.5-flash-lite` dengan model *fallback* otomatis) yang dikontekstualisasi dengan prinsip POUR, ringkasan jurnal, dan data katalog PostgreSQL. Dilengkapi tombol pertanyaan cepat (*prompt chips*), penghitung karakter (`4.000`), tombol *Reset Chat*, perenderan respons terformat yang aman dari XSS, serta *guardrail* anti-*prompt injection*.
 - **Integrasi Telegram Bot (`CA-Bot` / `@project_cabot`):** Mengirim notifikasi otomatis ke Telegram admin setiap kali produk ditambah, diubah, atau dihapus melalui `/api/produk`, serta menyediakan bot *commands* berbasis **Long Polling** dengan kontrol akses admin berbasis `TELEGRAM_CHAT_ID`.
-- **Keamanan & Logging:** Proteksi *Content Security Policy* (Helmet), sesi cookie `HttpOnly` + `SameSite=Lax`, autentikasi admin berbasis `bcryptjs`, token CSRF per-sesi, validasi & normalisasi input, penyensoran kredensial (`utils/redactSecrets.js`), serta pencatatan log HTTP (`logs/requests.log`) dan aktivitas/error aplikasi (`logs/app.log`).
+- **Keamanan, Monitoring & Logging:** Proteksi *Content Security Policy* (Helmet), sesi cookie `HttpOnly` + `SameSite=Lax`, autentikasi admin berbasis `bcryptjs`, token CSRF per-sesi, pelacakan `X-Request-Id`, endpoint pemantauan `/health`, `/ready`, `/api/metrics` (`p50`/`p95`/`p99`, error `5xx`, memori), penyensoran kredensial (`utils/redactSecrets.js`), serta pencatatan log HTTP (`logs/requests.log`, `logs/requests.jsonl`) dan aktivitas aplikasi (`logs/app.log`).
 
 ---
 
@@ -35,14 +35,15 @@ PAW-Project-CatatanAksesibilitas/
 ├── config/                    # Konfigurasi aplikasi, PostgreSQL, Google Gemini, dan Telegram
 ├── controllers/               # Handler web, admin, REST API (/api/*), dan chat AI (/api/chat)
 ├── database/                  # Skrip SQL pembuatan database a11ylab_db
-├── logs/                      # Direktori log HTTP (requests.log) dan aktivitas aplikasi (app.log)
-├── middlewares/               # CSRF, session, requireAdmin, logger request, dan validasi chat
+├── logs/                      # Direktori log HTTP (requests.log, requests.jsonl) dan aplikasi (app.log)
+├── middlewares/               # CSRF, session, requireAdmin, logger (+ X-Request-Id), dan validasi chat
 ├── models/                    # Model Sequelize (Produk) dan model statis (PrinsipModel, JurnalModel)
 ├── public/                    # Aset statis (CSS, SVG, dan JavaScript frontend)
-├── routes/                    # Definisi route web, admin, api, dan chat (routes/index.js)
-├── services/                  # Logika bisnis (produkService, geminiService, telegramService, guardrail, context)
+├── routes/                    # Definisi route web, monitoring, admin, api, dan chat (routes/index.js)
+├── scripts/                   # Script otomatis E2E Testing (e2eTest.js) dan Load Testing (loadTest.js)
+├── services/                  # Logika bisnis, metrik performa, Gemini AI, Telegram Bot, guardrail, context
 ├── tests/                     # Unit test, integration test, security test, fixtures, dan helpers
-├── tugas/                     # Dokumentasi tugas Week 11–14, screenshot bukti, dan diagram UML (tugas/uml/)
+├── tugas/                     # Dokumentasi tugas Week 11–15, screenshot bukti, dan diagram UML (tugas/uml/)
 ├── utils/                     # Validasi produk, format Rupiah/waktu, redactSecrets, logger aplikasi, & data tim
 └── views/                     # Template EJS dan partials
 ```
@@ -111,10 +112,13 @@ Buka di browser: **http://localhost:3000**
 | `/produk/tambah` | Admin | Form tambah produk baru |
 | `/produk/:id/edit` | Admin | Form ubah data produk |
 
-### Endpoint REST API
+### Endpoint Monitoring & REST API
 
 | Method | Endpoint | Autentikasi & CSRF | Keterangan |
 |---|---|---|---|
+| `GET` | `/health` | Publik | Liveness check proses server beserta header `X-Request-Id` |
+| `GET` | `/ready` | Publik | Readiness check koneksi database PostgreSQL dan status layanan |
+| `GET` | `/api/metrics` | Publik | Ringkasan metrik performa (`totalRequests`, `p50`/`p95`/`p99`, `error5xx`, memori) |
 | `GET` | `/api/status` | Publik | Metadata server, status Gemini AI, dan status Telegram Bot |
 | `GET` | `/api/produk` | Publik | Daftar seluruh produk dari PostgreSQL |
 | `GET` | `/api/produk/:id` | Publik | Detail satu produk berdasarkan ID |
@@ -172,6 +176,12 @@ npm run test:integration
 
 # Jalankan seluruh test beserta laporan code coverage V8
 npm run test:coverage
+
+# Jalankan End-to-End Testing terhadap server yang sedang berjalan (port 3000)
+npm run test:e2e
+
+# Jalankan Load Testing konkuren (default: 200 req/endpoint, concurrency 20)
+npm run test:load
 ```
 
 Pemeriksaan sintaks manual modul utama:

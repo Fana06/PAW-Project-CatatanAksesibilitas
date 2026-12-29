@@ -8,6 +8,14 @@ const JurnalModel = require("../models/jurnalModel");
 const config = require("../config");
 const anggota = require("../utils/dataTim");
 
+/**
+ * Merender halaman beranda `/` beserta daftar prinsip POUR dan maksimal 3 produk awal.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<void>}
+ */
 exports.index = async (req, res, next) => {
   try {
     const produk = await produkService.listProduk({ limit: 3 });
@@ -24,6 +32,13 @@ exports.index = async (req, res, next) => {
   }
 };
 
+/**
+ * Merender halaman ulasan jurnal ilmiah `/ulasan` dari `models/jurnalModel.js`.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {void}
+ */
 exports.ulasan = (req, res) => {
   res.render("ulasan", {
     judul: `${config.appName} | Ulasan Jurnal`,

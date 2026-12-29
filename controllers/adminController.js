@@ -1,3 +1,9 @@
+/**
+ * Controller autentikasi administrator (`controllers/adminController.js`).
+ * Mengelola halaman login admin, verifikasi password bcrypt dengan regenerasi sesi,
+ * serta logout admin yang dilindungi CSRF.
+ */
+
 const bcrypt = require("bcryptjs");
 const { createCsrfToken } = require("../middlewares/csrf");
 const { SESSION_COOKIE_NAME } = require("../middlewares/session");
@@ -15,11 +21,26 @@ function renderLogin(res, status, error = null, loggedOut = false) {
   });
 }
 
+/**
+ * Menampilkan halaman form login admin atau mengarahkan ke `/produk` jika sudah login.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @returns {void}
+ */
 exports.loginPage = (req, res) => {
   if (req.session.isAdmin === true) return res.redirect("/produk");
   return renderLogin(res, 200, null, req.query.loggedOut === "1");
 };
 
+/**
+ * Memverifikasi kredensial admin dan merotasi session ID saat login berhasil.
+ *
+ * @param {import("express").Request} req
+ * @param {import("express").Response} res
+ * @param {import("express").NextFunction} next
+ * @returns {Promise<void>}
+ */
 exports.login = async (req, res, next) => {
   const { ADMIN_USERNAME, ADMIN_PASSWORD_HASH } = process.env;
   if (!ADMIN_USERNAME || !ADMIN_PASSWORD_HASH) {
