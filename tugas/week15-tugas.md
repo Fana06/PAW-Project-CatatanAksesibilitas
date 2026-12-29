@@ -39,7 +39,7 @@ Kondisi awal aplikasi sebelum Week 15 sudah berjalan baik (lulus 30 file / 154 t
 
 ## 3. Implementasi Refactoring (Minimal 2 Sesi)
 
-### Refactoring Pertama — Pembersihan Duplikasi & JSDoc pada `controllers/apiController.js` (`8ffe85c`)
+### Refactoring Pertama — Pembersihan Duplikasi & JSDoc pada `controllers/apiController.js` (`788767a`)
 
 - **Masalah:** Tiga handler CRUD mengulang pengecekan `invalid_id`/`not_found` dan dua handler mengulang respons `validation_error`, sehingga fungsi controller lebih panjang dari yang diperlukan.
 - **Alasan Perubahan:** Menerapkan prinsip DRY agar kontrak HTTP error (`400`/`404`) seragam dan perubahan format error cukup dilakukan di satu tempat.
@@ -62,7 +62,7 @@ if (result.status === "validation_error") {
 }
 ```
 
-### Refactoring Kedua — Pemecahan Handler `services/telegramService.js` & `services/geminiService.js` (`baafcfe`)
+### Refactoring Kedua — Pemecahan Handler `services/telegramService.js` & `services/geminiService.js` (`f5c18ef`)
 
 - **Masalah:** `processCommand()` (>110 baris) di `telegramService.js` dan `generateReply()` (>130 baris) di `geminiService.js` menangani banyak tanggung jawab sekaligus dengan alur bercabang panjang.
 - **Alasan Perubahan:** Memecah fungsi panjang menjadi fungsi kecil bertanggung jawab tunggal (*single-purpose*) beserta *command lookup table* (`ADMIN_COMMAND_HANDLERS`) sehingga alur lebih mudah dibaca, diuji, dan dipelihara tanpa mengubah perilaku eksternal.
@@ -88,13 +88,13 @@ simulateQuotaErrorIfEnabled(startedAt);
 
 ## 4. Hasil Pengujian Ulang Setelah Refactoring
 
-Setelah dua sesi refactoring dan penambahan fitur monitoring (`2281045`), dilakukan pengujian ulang:
+Setelah dua sesi refactoring dan penambahan fitur monitoring (`aab353e`), dilakukan pengujian ulang:
 
 1. **Unit & Integration Test Terkait Refactoring & Monitoring:**
    - `apiController`, `produk`: **4 file, 26 test lulus** (`0` gagal).
    - `telegramService`, `geminiService`, `chat`: **5 file, 31 test lulus** (`0` gagal).
    - `logger`, `metricsService`, `monitoring`, `status`, `api`: **5 file, 20 test lulus** (`0` gagal).
-2. **End-to-End Testing Live (`scripts/e2eTest.js` -> `8312328`) terhadap Server Express + PostgreSQL (`http://localhost:3016`):**
+2. **End-to-End Testing Live (`scripts/e2eTest.js` -> `7284938`) terhadap Server Express + PostgreSQL (`http://localhost:3016`):**
    - **9/9 skenario lulus** (`0` error tak terduga), mencakup skenario berhasil (monitoring `/health`, `/ready`, halaman publik, login admin valid, CRUD `POST -> GET -> PUT -> DELETE` produk di PostgreSQL, logout) dan skenario gagal/penolakan (mutasi tanpa login `401`, login salah `401`, chat kosong `400`, chat *off-topic* guardrail, mutasi tanpa CSRF `403`, validasi produk invalid `400`).
 
 ---
