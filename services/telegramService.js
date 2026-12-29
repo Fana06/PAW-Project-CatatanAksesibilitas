@@ -189,6 +189,149 @@ function buildHelpMessage(isAdmin) {
   return lines.join("\n");
 }
 
+/**
+ * Memformat satu baris ringkas produk untuk daftar dan hasil pencarian Telegram.
+ *
+ * @param {{ id?: number, nama?: string, kategori?: string, harga?: number|string }} item
+ * @param {number} idx
+ * @returns {string}
+ */
+function formatProdukSummaryLine(item, idx) {
+  return `${idx + 1}. [ID ${item.id}] ${item.nama} (${item.kategori}) - ${produkService.formatRupiah(item.harga)}`;
+}
+
+/**
+ * Mengambil maksimal 20 produk pertama dari PostgreSQL untuk command `/produk`.
+ *
+ * @returns {Promise<string>}
+ */
+async function handleProdukCommand() {
+  const rows = await produkService.listProduk();
+  const items = rows.map(produkService.toPlainProduk);
+  if (!items.length) {
+    return "Katalog produk saat ini masih kosong.";
+  }
+
+  const daftar = items.slice(0, 20).map(formatProdukSummaryLine);
+  if (items.length > 20) {
+    daftar.push(`...dan ${items.length - 20} produk lainnya.`);
+  }
+
+  return [`DAFTAR PRODUK (${items.length} total)`, "", ...daftar].join("\n");
+}
+
+/**
+ * Mengambil detail lengkap satu produk berdasarkan ID untuk command `/detail <id>`.
+ *
+ * @param {string} args
+ * @returns {Promise<string>}
+ */
+async function handleDetailCommand(args) {
+  if (!args) {
+    return "Format salah. Gunakan: /detail <id>";
+  }
+
+  const result = await produkService.getProdukById(args);
+  if (result.status === "invalid_id") {
+    return "ID produk harus berupa angka positif.";
+  }
+  if (result.status === "not_found") {
+    return `Produk dengan ID ${result.id} tidak ditemukan.`;
+  }
+
+  const item = produkService.toPlainProduk(result.data);
+  return [
+    `DETAIL PRODUK #${item.id}`,
+    "",
+    `Nama: ${item.nama}`,
+    `Kategori: ${item.kategori}`,
+    `Harga: ${produkService.formatRupiah(item.harga)}`,
+    `Deskripsi: ${item.deskripsi}`
+  ].join("\n");
+}
+
+/**
+ * Mencari produk berdasarkan kata kunci untuk command `/cari <kata_kunci>`.
+ *
+ * @param {string} args
+ * @returns {Promise<string>}
+ */
+async function handleCariCommand(args) {
+  if (!args) {
+    return "Format salah. Gunakan: /cari <kata_kunci>";
+  }
+
+  const matches = await produkService.searchProduk(args, { limit: 10 });
+  if (!matches.length) {
+    return `Tidak ada produk yang cocok dengan "${truncateText(args, 40)}".`;
+  }
+
+  const lines = matches.map(formatProdukSummaryLine);
+  return [`HASIL PENCARIAN "${truncateText(args, 40)}"`, "", ...lines].join("\n");
+}
+
+/**
+ * Menyusun ringkasan status server, katalog produk, dan konfigurasi Gemini AI (`/status`).
+ *
+ * @returns {Promise<string>}
+ */
+async function handleStatusCommand() {
+  const summary = await produkService.getProdukSummary();
+  const geminiConfigured = Boolean((process.env.GEMINI_API_KEY || "").trim());
+  return [
+    `STATUS ${config.appName.toUpperCase()}`,
+    "",
+    `Server: Aktif (uptime ${Math.round(process.uptime())} detik)`,
+    `Total Produk: ${summary.totalProduk}`,
+    `Kategori: ${summary.daftarKategori.length ? summary.daftarKategori.join(", ") : "-"}`,
+    `Gemini AI: ${geminiConfigured ? `Terkonfigurasi (${GEMINI_MODEL})` : "Belum diisi"}`,
+    `Waktu Server: ${format.timestamp()}`
+  ].join("\n");
+}
+
+/**
+ * Menghapus produk dari PostgreSQL berdasarkan ID melalui Telegram (`/hapus <id>`).
+ *
+ * @param {string} args
+ * @returns {Promise<string>}
+ */
+async function handleHapusCommand(args) {
+  if (!args) {
+    return "Format salah. Gunakan: /hapus <id>";
+  }
+
+  const result = await produkService.deleteProduk(args);
+  if (result.status === "invalid_id") {
+    return "ID produk harus berupa angka positif.";
+  }
+  if (result.status === "not_found") {
+    return `Produk dengan ID ${result.id} tidak ditemukan.`;
+  }
+
+  return [
+    "PRODUK BERHASIL DIHAPUS VIA TELEGRAM",
+    "",
+    `ID: ${result.data.id}`,
+    `Nama: ${result.data.nama}`,
+    `Kategori: ${result.data.kategori}`
+  ].join("\n");
+}
+
+const ADMIN_COMMAND_HANDLERS = {
+  "/produk": () => handleProdukCommand(),
+  "/detail": (args) => handleDetailCommand(args),
+  "/cari": (args) => handleCariCommand(args),
+  "/status": () => handleStatusCommand(),
+  "/hapus": (args) => handleHapusCommand(args)
+};
+
+/**
+ * Memproses perintah bot Telegram dengan kontrol akses berbasis `TELEGRAM_CHAT_ID`.
+ *
+ * @param {string} rawText
+ * @param {{ chatId?: string|number, userId?: string|number }} [context]
+ * @returns {Promise<string|null>}
+ */
 async function processCommand(rawText, { chatId, userId } = {}) {
   const parsed = parseCommand(rawText);
   if (!parsed) return null;
@@ -201,110 +344,18 @@ async function processCommand(rawText, { chatId, userId } = {}) {
     return buildHelpMessage(admin);
   }
 
-  const adminCommands = new Set(["/produk", "/detail", "/cari", "/status", "/hapus"]);
-  if (adminCommands.has(command) && !admin) {
+  const handler = ADMIN_COMMAND_HANDLERS[command];
+  if (!handler) {
+    return "Perintah tidak dikenali. Kirim /help untuk melihat daftar perintah.";
+  }
+
+  if (!admin) {
     appLogger.warn("TELEGRAM", `Percobaan akses command admin ditolak: ${command}`);
     return "Akses ditolak. Perintah ini hanya tersedia untuk admin terdaftar.";
   }
 
   appLogger.info("TELEGRAM", `Memproses command ${command} (admin=${admin})`);
-
-  if (command === "/produk") {
-    const rows = await produkService.listProduk();
-    const items = rows.map(produkService.toPlainProduk);
-    if (!items.length) {
-      return "Katalog produk saat ini masih kosong.";
-    }
-
-    const daftar = items.slice(0, 20).map(
-      (item, idx) =>
-        `${idx + 1}. [ID ${item.id}] ${item.nama} (${item.kategori}) - ${produkService.formatRupiah(item.harga)}`
-    );
-    if (items.length > 20) {
-      daftar.push(`...dan ${items.length - 20} produk lainnya.`);
-    }
-
-    return [`DAFTAR PRODUK (${items.length} total)`, "", ...daftar].join("\n");
-  }
-
-  if (command === "/detail") {
-    if (!args) {
-      return "Format salah. Gunakan: /detail <id>";
-    }
-
-    const result = await produkService.getProdukById(args);
-    if (result.status === "invalid_id") {
-      return "ID produk harus berupa angka positif.";
-    }
-    if (result.status === "not_found") {
-      return `Produk dengan ID ${result.id} tidak ditemukan.`;
-    }
-
-    const item = produkService.toPlainProduk(result.data);
-    return [
-      `DETAIL PRODUK #${item.id}`,
-      "",
-      `Nama: ${item.nama}`,
-      `Kategori: ${item.kategori}`,
-      `Harga: ${produkService.formatRupiah(item.harga)}`,
-      `Deskripsi: ${item.deskripsi}`
-    ].join("\n");
-  }
-
-  if (command === "/cari") {
-    if (!args) {
-      return "Format salah. Gunakan: /cari <kata_kunci>";
-    }
-
-    const matches = await produkService.searchProduk(args, { limit: 10 });
-    if (!matches.length) {
-      return `Tidak ada produk yang cocok dengan "${truncateText(args, 40)}".`;
-    }
-
-    const lines = matches.map(
-      (item, idx) =>
-        `${idx + 1}. [ID ${item.id}] ${item.nama} (${item.kategori}) - ${produkService.formatRupiah(item.harga)}`
-    );
-    return [`HASIL PENCARIAN "${truncateText(args, 40)}"`, "", ...lines].join("\n");
-  }
-
-  if (command === "/status") {
-    const summary = await produkService.getProdukSummary();
-    const geminiConfigured = Boolean((process.env.GEMINI_API_KEY || "").trim());
-    return [
-      `STATUS ${config.appName.toUpperCase()}`,
-      "",
-      `Server: Aktif (uptime ${Math.round(process.uptime())} detik)`,
-      `Total Produk: ${summary.totalProduk}`,
-      `Kategori: ${summary.daftarKategori.length ? summary.daftarKategori.join(", ") : "-"}`,
-      `Gemini AI: ${geminiConfigured ? `Terkonfigurasi (${GEMINI_MODEL})` : "Belum diisi"}`,
-      `Waktu Server: ${format.timestamp()}`
-    ].join("\n");
-  }
-
-  if (command === "/hapus") {
-    if (!args) {
-      return "Format salah. Gunakan: /hapus <id>";
-    }
-
-    const result = await produkService.deleteProduk(args);
-    if (result.status === "invalid_id") {
-      return "ID produk harus berupa angka positif.";
-    }
-    if (result.status === "not_found") {
-      return `Produk dengan ID ${result.id} tidak ditemukan.`;
-    }
-
-    return [
-      "PRODUK BERHASIL DIHAPUS VIA TELEGRAM",
-      "",
-      `ID: ${result.data.id}`,
-      `Nama: ${result.data.nama}`,
-      `Kategori: ${result.data.kategori}`
-    ].join("\n");
-  }
-
-  return "Perintah tidak dikenali. Kirim /help untuk melihat daftar perintah.";
+  return handler(args);
 }
 
 async function handleUpdate(update) {

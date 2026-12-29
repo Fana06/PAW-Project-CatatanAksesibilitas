@@ -86,63 +86,138 @@ function getPublicErrorMessage(status) {
 }
 
 /**
- * Mengirim pertanyaan pengguna ke Google Gemini.
+ * Memvalidasi parameter pesan dan system instruction sebelum memanggil SDK Gemini.
  *
- * @param {Object} params
- * @param {string} params.message
- * @param {string} params.systemInstruction
- * @returns {Promise<string>}
+ * @param {string} message
+ * @param {string} systemInstruction
+ * @throws {GeminiServiceError}
  */
-async function generateReply({ message, systemInstruction }) {
+function validateGenerateParams(message, systemInstruction) {
   if (typeof message !== "string" || !message.trim()) {
-    throw new GeminiServiceError(
-      400,
-      "Pertanyaan tidak boleh kosong."
-    );
+    throw new GeminiServiceError(400, "Pertanyaan tidak boleh kosong.");
   }
 
-  if (
-    typeof systemInstruction !== "string" ||
-    !systemInstruction.trim()
-  ) {
-    throw new GeminiServiceError(
-      400,
-      "System Instruction tidak tersedia."
-    );
+  if (typeof systemInstruction !== "string" || !systemInstruction.trim()) {
+    throw new GeminiServiceError(400, "System Instruction tidak tersedia.");
   }
+}
 
-  let client;
-
+/**
+ * Mengambil client Gemini dan memetakan ketiadaan `GEMINI_API_KEY` ke HTTP 503.
+ *
+ * @returns {import("@google/genai").GoogleGenAI}
+ * @throws {GeminiServiceError}
+ */
+function loadGeminiClientOrThrow() {
   try {
-    client = getGeminiClient();
+    return getGeminiClient();
   } catch (error) {
     if (error.code === "GEMINI_API_KEY_MISSING") {
-      throw new GeminiServiceError(
-        503,
-        "API Key Gemini belum dikonfigurasi di server."
-      );
+      throw new GeminiServiceError(503, "API Key Gemini belum dikonfigurasi di server.");
     }
+    throw error;
+  }
+}
 
+/**
+ * Menyusun daftar model utama dan model cadangan tanpa duplikasi.
+ *
+ * @returns {string[]}
+ */
+function getModelCandidates() {
+  return [
+    GEMINI_MODEL,
+    ...GEMINI_FALLBACK_MODELS.filter((model) => model && model !== GEMINI_MODEL)
+  ];
+}
+
+/**
+ * Menjalankan simulasi error kuota 429 bila `GEMINI_SIMULATE_429=true` (pengujian Week 13).
+ *
+ * @param {number} startedAt
+ * @throws {GeminiServiceError}
+ */
+function simulateQuotaErrorIfEnabled(startedAt) {
+  if (process.env.GEMINI_SIMULATE_429 !== "true") return;
+
+  console.log("[GEMINI] Mengirim request...");
+  console.log("[GEMINI] Model:", GEMINI_MODEL);
+  const quotaError = new Error("Resource has been exhausted (429 simulated).");
+  quotaError.status = 429;
+  console.error(`[GEMINI] Request gagal dalam ${Date.now() - startedAt} ms. HTTP status:`, 429);
+  console.error("[GEMINI] Detail error:", redactSecrets(quotaError.message));
+  throw new GeminiServiceError(429, getPublicErrorMessage(429));
+}
+
+/**
+ * Menangani error satu kali percobaan pemanggilan model Gemini serta memutuskan fallback atau throw.
+ *
+ * @param {Error} error
+ * @param {{ modelName: string, isLastCandidate: boolean, startedAt: number }} context
+ * @returns {boolean} `true` bila loop boleh mencoba model fallback berikutnya.
+ * @throws {GeminiServiceError}
+ */
+function shouldRetryWithFallback(error, { modelName, isLastCandidate, startedAt }) {
+  if (error instanceof GeminiServiceError) {
     throw error;
   }
 
-  const startedAt = Date.now();
-  const modelCandidates = [
-    GEMINI_MODEL,
-    ...GEMINI_FALLBACK_MODELS.filter((m) => m && m !== GEMINI_MODEL)
-  ];
+  const status = getStatusCode(error);
+  const timedOut = isTimeoutError(error) || status === 408;
 
-  // Simulasi kuota habis (HTTP 429) khusus pengujian Error Handling Week 13.
-  if (process.env.GEMINI_SIMULATE_429 === "true") {
-    console.log("[GEMINI] Mengirim request...");
-    console.log("[GEMINI] Model:", GEMINI_MODEL);
-    const quotaError = new Error("Resource has been exhausted (429 simulated).");
-    quotaError.status = 429;
-    console.error(`[GEMINI] Request gagal dalam ${Date.now() - startedAt} ms. HTTP status:`, 429);
-    console.error("[GEMINI] Detail error:", redactSecrets(quotaError.message));
-    throw new GeminiServiceError(429, getPublicErrorMessage(429));
+  if (!timedOut && (status === 503 || status === 404) && !isLastCandidate) {
+    console.warn(
+      `[GEMINI] Model ${modelName} mengembalikan status ${status}; mencoba model fallback...`
+    );
+    appLogger.recordOnly(
+      "WARN",
+      "GEMINI",
+      `Model ${modelName} mengembalikan status ${status}; beralih ke fallback.`
+    );
+    return true;
   }
 
+  const detail = redactSecrets(error?.message || error);
+  const reportedStatus = timedOut ? 504 : status || "tidak diketahui";
+  const elapsedMs = Date.now() - startedAt;
+
+  console.error(`[GEMINI] Request gagal dalam ${elapsedMs} ms. HTTP status:`, reportedStatus);
+  console.error("[GEMINI] Detail error:", detail.slice(0, 1500));
+  appLogger.recordOnly(
+    "ERROR",
+    "GEMINI",
+    `Request gagal model=${modelName} dalam ${elapsedMs} ms (HTTP ${reportedStatus}): ${detail.slice(0, 500)}`
+  );
+
+  if (timedOut) {
+    throw new GeminiServiceError(
+      504,
+      "Permintaan ke Gemini melewati batas waktu. Silakan coba lagi."
+    );
+  }
+
+  throw new GeminiServiceError(
+    status === 429 ? 429 : status === 503 ? 503 : 502,
+    getPublicErrorMessage(status)
+  );
+}
+
+/**
+ * Mengirim pertanyaan pengguna ke Google Gemini dengan fallback model dan pencatatan token/latency.
+ *
+ * @param {Object} params
+ * @param {string} params.message - Pertanyaan pengguna yang sudah lolos guardrail.
+ * @param {string} params.systemInstruction - Instruksi sistem dan data referensi.
+ * @returns {Promise<string>} Teks balasan Gemini yang telah di-trim.
+ */
+async function generateReply({ message, systemInstruction }) {
+  validateGenerateParams(message, systemInstruction);
+  const client = loadGeminiClientOrThrow();
+
+  const startedAt = Date.now();
+  simulateQuotaErrorIfEnabled(startedAt);
+
+  const modelCandidates = getModelCandidates();
   let lastError = null;
 
   for (let i = 0; i < modelCandidates.length; i += 1) {
@@ -170,68 +245,19 @@ async function generateReply({ message, systemInstruction }) {
       console.log(`[GEMINI] Latency: ${latencyMs} ms`);
       console.log(`[GEMINI] Token | ${tokenSummary}`);
 
-      const reply =
-        typeof response?.text === "string"
-          ? response.text.trim()
-          : "";
-
+      const reply = typeof response?.text === "string" ? response.text.trim() : "";
       if (!reply) {
         console.error("[GEMINI] Response tidak memiliki output teks.");
         appLogger.recordOnly("ERROR", "GEMINI", `Model ${modelName} mengembalikan output teks kosong.`);
-        throw new GeminiServiceError(
-          502,
-          "Gemini tidak menghasilkan jawaban. Silakan coba lagi."
-        );
+        throw new GeminiServiceError(502, "Gemini tidak menghasilkan jawaban. Silakan coba lagi.");
       }
 
       console.log("[GEMINI] Request berhasil.");
       appLogger.recordOnly("INFO", "GEMINI", `Sukses model=${modelName} latency=${latencyMs} ms (${tokenSummary})`);
       return reply;
     } catch (error) {
-      if (error instanceof GeminiServiceError) {
-        throw error;
-      }
-
       lastError = error;
-      const status = getStatusCode(error);
-      const timedOut = isTimeoutError(error) || status === 408;
-
-      if (!timedOut && (status === 503 || status === 404) && !isLastCandidate) {
-        console.warn(
-          `[GEMINI] Model ${modelName} mengembalikan status ${status}; mencoba model fallback...`
-        );
-        appLogger.recordOnly("WARN", "GEMINI", `Model ${modelName} mengembalikan status ${status}; beralih ke fallback.`);
-        continue;
-      }
-
-      const detail = redactSecrets(error?.message || error);
-      const reportedStatus = timedOut ? 504 : status || "tidak diketahui";
-      const elapsedMs = Date.now() - startedAt;
-      console.error(
-        `[GEMINI] Request gagal dalam ${elapsedMs} ms. HTTP status:`,
-        reportedStatus
-      );
-      console.error(
-        "[GEMINI] Detail error:",
-        detail.slice(0, 1500)
-      );
-      appLogger.recordOnly(
-        "ERROR",
-        "GEMINI",
-        `Request gagal model=${modelName} dalam ${elapsedMs} ms (HTTP ${reportedStatus}): ${detail.slice(0, 500)}`
-      );
-
-      if (timedOut) {
-        throw new GeminiServiceError(
-          504,
-          "Permintaan ke Gemini melewati batas waktu. Silakan coba lagi."
-        );
-      }
-
-      throw new GeminiServiceError(
-        status === 429 ? 429 : status === 503 ? 503 : 502,
-        getPublicErrorMessage(status)
-      );
+      shouldRetryWithFallback(error, { modelName, isLastCandidate, startedAt });
     }
   }
 
