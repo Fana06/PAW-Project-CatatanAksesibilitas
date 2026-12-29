@@ -11,7 +11,8 @@
     "test:integration": "vitest run tests/integration",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "node scripts/e2eTest.js"
+    "test:e2e": "node scripts/e2eTest.js",
+    "test:load": "node scripts/loadTest.js"
   },
   "dependencies": {
     "@google/genai": "^3.4.0",
