@@ -103,7 +103,9 @@ Setelah dua sesi refactoring dan penambahan fitur monitoring (`aab353e`), dilaku
 
 - **Script Otomatis:** `scripts/e2eTest.js` (`npm run test:e2e`) memverifikasi alur end-to-end dengan cookie jar sesi, token CSRF nyata, validasi `X-Request-Id`, penolakan input/akses, dan CRUD database PostgreSQL.
 - **Tautan Video Screen Recording E2E Testing:**
-  - `TODO: [Tempel tautan video screen recording E2E Testing di YouTube / Google Drive di sini sebelum pengumpulan]`
+  - **Link Video (Google Drive):** https://drive.google.com/file/d/1Ji5vhtlPZzXOZ9sy6yaXE82jeqO3fTtI/view?usp=sharing
+  - **Durasi:** `00:43`
+  - **Rangkaian Skenario di Video:** `[00:00]` Monitoring `/health`, `/ready`, Beranda & Status API → `[00:09]` Ulasan Jurnal (`/ulasan`) → `[00:12]` Skenario gagal akses admin & login salah (`401`) → `[00:16]` Login admin, uji validasi produk, CRUD PostgreSQL (`201/200`), & logout → `[00:30]` AI Assistant (validasi kosong, guardrail off-topic, & jawaban Gemini live) → `[00:40]` Ringkasan `/api/metrics`.
 
 ---
 
